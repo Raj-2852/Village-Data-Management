@@ -795,8 +795,13 @@ function bindEvents() {
 
   document.getElementById('recoverQuestionsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const savedDob = await dbHelper.getSetting('secDob', '');
-    const savedBook = await dbHelper.getSetting('secBook', '');
+    let savedDob = await dbHelper.getSetting('secDob', '');
+    let savedBook = await dbHelper.getSetting('secBook', '');
+    if (!savedDob || !savedBook) {
+      await dbHelper.pullFromCloud();
+      savedDob = await dbHelper.getSetting('secDob', '');
+      savedBook = await dbHelper.getSetting('secBook', '');
+    }
     if (!savedDob || !savedBook) {
       showToast('Security questions not set yet. Use Free OTP recovery.', 'warning');
       return;
@@ -877,8 +882,13 @@ function bindEvents() {
     updateAdminUI();
     renderAll();
     showToast('Data Entry Operator Mode Unlocked');
-    const secDob = await dbHelper.getSetting('secDob', '');
-    const secBook = await dbHelper.getSetting('secBook', '');
+    let secDob = await dbHelper.getSetting('secDob', '');
+    let secBook = await dbHelper.getSetting('secBook', '');
+    if (!secDob || !secBook) {
+      await dbHelper.pullFromCloud();
+      secDob = await dbHelper.getSetting('secDob', '');
+      secBook = await dbHelper.getSetting('secBook', '');
+    }
     if (!secDob || !secBook) {
       showToast('First-time setup: Please set your Security Questions!', 'warning');
       openModal('settingsModal');
