@@ -386,8 +386,8 @@ function updateAdminUI() {
     if (state.isAdmin) {
       el.classList.remove('hidden');
     } else if (state.villageOperator) {
-      // Village Operator can Add Families / Add Family Members / Sync Offline Data
-      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn' || el.id === 'topbarSyncBtn';
+      // Village Operator can Add Families / Add Family Members / Sync / Refresh Dashboard
+      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn' || el.id === 'topbarSyncBtn' || el.id === 'topbarRefreshBtn';
       el.classList.toggle('hidden', !allowed);
     } else {
       el.classList.add('hidden');
@@ -1271,6 +1271,31 @@ function bindEvents() {
   const bannerSyncNowBtn = document.getElementById('bannerSyncNowBtn');
   if (bannerSyncNowBtn && topbarSyncBtn) {
     bannerSyncNowBtn.addEventListener('click', () => topbarSyncBtn.click());
+  }
+
+  const topbarRefreshBtn = document.getElementById('topbarRefreshBtn');
+  if (topbarRefreshBtn) {
+    topbarRefreshBtn.addEventListener('click', async () => {
+      const origText = topbarRefreshBtn.textContent;
+      topbarRefreshBtn.disabled = true;
+      topbarRefreshBtn.textContent = '↻ Refreshing...';
+      try {
+        await dbHelper.flushPendingSync();
+        await dbHelper.pullFromCloud();
+        state.villages = await dbHelper.getAll('villages');
+        state.members = await dbHelper.getAll('members');
+        state.customColumns = await dbHelper.getAll('customColumns');
+        state.adminPin = await dbHelper.getSetting('adminPin', state.adminPin || '2852');
+        if (typeof renderAll === 'function') renderAll();
+        updateSyncStatusUI();
+        showToast('Dashboard refreshed');
+      } catch (err) {
+        showToast('Refresh failed: ' + (err.message || err), 'error');
+      } finally {
+        topbarRefreshBtn.disabled = false;
+        topbarRefreshBtn.textContent = origText;
+      }
+    });
   }
 
   window.addEventListener('cloud-sync-queue-changed', (e) => {
