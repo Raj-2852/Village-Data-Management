@@ -816,6 +816,7 @@ function bindEvents() {
     const book = document.getElementById('secBookInput').value.trim().toLowerCase();
     await dbHelper.setSetting('secDob', dob);
     await dbHelper.setSetting('secBook', book);
+    await dbHelper.setSetting('adminSetupComplete', true);
     showToast('Security questions saved');
   });
 
@@ -908,14 +909,16 @@ function bindEvents() {
     updateAdminUI();
     renderAll();
     showToast('Data Entry Operator Mode Unlocked');
+    let adminSetupComplete = await dbHelper.getSetting('adminSetupComplete', false);
     let secDob = await dbHelper.getSetting('secDob', '');
     let secBook = await dbHelper.getSetting('secBook', '');
-    if (!secDob || !secBook) {
+    if (!adminSetupComplete && (!secDob || !secBook)) {
       await dbHelper.pullFromCloud();
+      adminSetupComplete = await dbHelper.getSetting('adminSetupComplete', false);
       secDob = await dbHelper.getSetting('secDob', '');
       secBook = await dbHelper.getSetting('secBook', '');
     }
-    if (!secDob || !secBook) {
+    if (!adminSetupComplete && (!secDob || !secBook)) {
       showToast('First-time setup: Please set your Security Questions!', 'warning');
       openModal('settingsModal');
       setTimeout(() => document.getElementById('secDobInput').focus(), 100);
@@ -1589,6 +1592,7 @@ function bindEvents() {
     if (newPin.length < 4) return;
     state.adminPin = newPin;
     await dbHelper.setSetting('adminPin', newPin);
+    await dbHelper.setSetting('adminSetupComplete', true);
     document.getElementById('newPinInput').value = '';
     showToast('Admin PIN updated');
   });
