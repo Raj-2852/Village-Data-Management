@@ -161,9 +161,11 @@ function registerServiceWorker() {
 }
 
 async function loadAllData() {
-  // Push any local-only records to Cloudflare D1, then pull latest from Cloudflare D1
-  await dbHelper.syncAllToCloud();
+  // Flush pending offline changes, pull latest data from Cloudflare D1 FIRST (so new devices
+  // immediately receive security questions, household data, and settings), then sync local-only records
+  await dbHelper.flushPendingSync();
   await dbHelper.pullFromCloud();
+  await dbHelper.syncAllToCloud();
 
   state.villages = await dbHelper.getAll('villages');
   state.members = await dbHelper.getAll('members');
