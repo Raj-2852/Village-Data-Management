@@ -143,7 +143,7 @@ const dbHelper = {
     try {
       const baseUrl = this.getCloudUrl();
       if (!baseUrl) return false;
-      const res = await fetch(`${baseUrl}/api/sync`);
+      const res = await fetch(`${baseUrl}/api/sync?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) return false;
       const data = await res.json();
       if (!data.ok) return false;

@@ -1247,8 +1247,13 @@ function bindEvents() {
           state.villages = await dbHelper.getAll('villages');
           state.members = await dbHelper.getAll('members');
           state.customColumns = await dbHelper.getAll('customColumns');
-          if (typeof renderVillages === 'function') renderVillages();
-          if (typeof renderMembers === 'function') renderMembers();
+          state.adminPin = await dbHelper.getSetting('adminPin', state.adminPin || '2852');
+          if (typeof renderAll === 'function') {
+            renderAll();
+          } else {
+            if (typeof renderVillages === 'function') renderVillages();
+            if (typeof renderMembers === 'function') renderMembers();
+          }
           showToast('Synced with Cloudflare database');
         } else {
           showToast('Sync failed. Check internet connection.', 'error');
