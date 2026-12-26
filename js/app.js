@@ -1195,6 +1195,34 @@ function bindEvents() {
   // Save Member Form
   document.getElementById('memberForm').addEventListener('submit', saveMember);
 
+  const topbarSyncBtn = document.getElementById('topbarSyncBtn');
+  if (topbarSyncBtn) {
+    topbarSyncBtn.addEventListener('click', async () => {
+      const origText = topbarSyncBtn.textContent;
+      topbarSyncBtn.disabled = true;
+      topbarSyncBtn.textContent = '🔄 Syncing...';
+      try {
+        const pushed = await dbHelper.syncAllToCloud();
+        const pulled = await dbHelper.pullFromCloud();
+        if (pushed || pulled) {
+          state.villages = await dbHelper.getAll('villages');
+          state.members = await dbHelper.getAll('members');
+          state.customColumns = await dbHelper.getAll('customColumns');
+          if (typeof renderVillages === 'function') renderVillages();
+          if (typeof renderMembers === 'function') renderMembers();
+          showToast('Synced with Cloudflare database');
+        } else {
+          showToast('Sync failed. Check internet connection.', 'error');
+        }
+      } catch (err) {
+        showToast('Sync failed: ' + (err.message || err), 'error');
+      } finally {
+        topbarSyncBtn.disabled = false;
+        topbarSyncBtn.textContent = origText;
+      }
+    });
+  }
+
   // Add Custom Column
   document.getElementById('addColumnBtn').addEventListener('click', () => {
     document.getElementById('columnForm').reset();
