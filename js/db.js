@@ -25,9 +25,16 @@ const dbHelper = {
   _savePendingQueue(queue) {
     try {
       localStorage.setItem('pendingCloudSync', JSON.stringify(queue));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('cloud-sync-queue-changed', { detail: { count: queue.length } }));
+      }
     } catch (err) {
       console.warn('Failed to save pendingCloudSync queue:', err);
     }
+  },
+
+  getPendingCount() {
+    return this._getPendingQueue().length;
   },
 
   _enqueuePending(op) {

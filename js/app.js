@@ -384,13 +384,37 @@ function updateAdminUI() {
     if (state.isAdmin) {
       el.classList.remove('hidden');
     } else if (state.villageOperator) {
-      // Village Operator can ONLY Add Families / Add Family Members
-      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn';
+      // Village Operator can Add Families / Add Family Members / Sync Offline Data
+      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn' || el.id === 'topbarSyncBtn';
       el.classList.toggle('hidden', !allowed);
     } else {
       el.classList.add('hidden');
     }
   });
+  updateSyncStatusUI();
+}
+
+function updateSyncStatusUI() {
+  const count = typeof dbHelper.getPendingCount === 'function' ? dbHelper.getPendingCount() : 0;
+  const syncBtn = document.getElementById('topbarSyncBtn');
+  if (syncBtn && !syncBtn.disabled) {
+    syncBtn.textContent = count > 0 ? `🔄 Sync (${count})` : '🔄 Sync';
+  }
+  const banner = document.getElementById('offlineSyncBanner');
+  const bannerText = document.getElementById('offlineSyncBannerText');
+  const canSync = state.isAdmin || Boolean(state.villageOperator);
+  if (banner) {
+    if (canSync && count > 0) {
+      banner.classList.remove('hidden');
+      banner.style.display = 'flex';
+      if (bannerText) {
+        bannerText.textContent = `⚠️ ${count} change(s) saved offline. Please upload/sync your offline data to Cloudflare.`;
+      }
+    } else {
+      banner.classList.add('hidden');
+      banner.style.display = 'none';
+    }
+  }
 }
 
 function updateViewToggleUI() {
@@ -1229,9 +1253,22 @@ function bindEvents() {
       } finally {
         topbarSyncBtn.disabled = false;
         topbarSyncBtn.textContent = origText;
+        updateSyncStatusUI();
       }
     });
   }
+
+  const bannerSyncNowBtn = document.getElementById('bannerSyncNowBtn');
+  if (bannerSyncNowBtn && topbarSyncBtn) {
+    bannerSyncNowBtn.addEventListener('click', () => topbarSyncBtn.click());
+  }
+
+  window.addEventListener('cloud-sync-queue-changed', (e) => {
+    updateSyncStatusUI();
+    if (e.detail && e.detail.count > 0 && (state.isAdmin || state.villageOperator)) {
+      showToast(`Saved offline (${e.detail.count} pending). Please sync when online.`, 'warning');
+    }
+  });
 
   // Add Custom Column
   document.getElementById('addColumnBtn').addEventListener('click', () => {
