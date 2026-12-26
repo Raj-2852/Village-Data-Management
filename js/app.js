@@ -1,0 +1,2143 @@
+/**
+ * Village Household Data Management Dashboard - Main Application
+ */
+
+const state = {
+  villages: [],
+  members: [],
+  customColumns: [],
+  lang: localStorage.getItem('vd_lang') || 'en',
+  theme: localStorage.getItem('vd_theme') || 'light',
+  isAdmin: false,
+  villageOperator: null,
+  adminPin: '2852',
+  maskAadhaar: true,
+  viewMode: 'card',
+  selectedVillageId: 'ALL',
+  searchQuery: ''
+};
+
+// ==================== INITIALIZATION ====================
+document.addEventListener('DOMContentLoaded', async () => {
+  await dbHelper.init();
+  await loadAllData();
+  registerServiceWorker();
+  bindEvents();
+  applyTheme(state.theme);
+  applyLanguage(state.lang);
+  updateAdminUI();
+  updateViewToggleUI();
+  renderAll();
+
+  // Single-session enforcement across tabs/windows
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'vd_active_session' && e.newValue && e.newValue !== state.sessionToken) {
+      if (state.isAdmin || state.villageOperator) {
+        state.isAdmin = false;
+        state.villageOperator = null;
+        state.selectedVillageId = 'ALL';
+        updateAdminUI();
+        renderAll();
+        const lockOverlay = document.getElementById('appLockOverlay');
+        const lockInput = document.getElementById('appLockPinInput');
+        if (lockInput) lockInput.value = '';
+        if (lockOverlay) lockOverlay.classList.remove('hidden');
+        showToast('Logged out: Another user logged in!', 'warning');
+      }
+    }
+  });
+
+  // Startup 4-Digit PIN Lock Screen & Village Operator Controls
+  const appLockOverlay = document.getElementById('appLockOverlay');
+  const appLockInput = document.getElementById('appLockPinInput');
+  if (appLockOverlay && appLockInput) {
+    setTimeout(() => appLockInput.focus(), 50);
+    appLockInput.addEventListener('input', (e) => {
+      if (e.target.value === state.adminPin) {
+        state.villageOperator = null;
+        appLockOverlay.classList.add('hidden');
+        unlockOperator();
+      }
+    });
+  }
+
+  document.getElementById('openVillageOpLoginBtn').addEventListener('click', () => {
+    document.getElementById('villageOpModalTitle').textContent = 'Village Operator Login';
+    document.getElementById('villageOpLoginForm').classList.remove('hidden');
+    document.getElementById('villageOpCreateForm').classList.add('hidden');
+    document.getElementById('villageOpLoginForm').reset();
+
+    const vSel = document.getElementById('voLoginVillageSelect');
+    vSel.innerHTML = state.villages.map((v) => `<option value="${v.id}">${v.name} (${v.code})</option>`).join('');
+    const updateLoginId = () => {
+      const v = state.villages.find((vil) => vil.id === vSel.value);
+      document.getElementById('voLoginIdInput').value = v ? `VO-${v.code}` : '';
+    };
+    vSel.onchange = updateLoginId;
+    updateLoginId();
+    openModal('villageOpModal');
+  });
+
+  document.getElementById('openAddVillageOpBtn').addEventListener('click', () => {
+    if (state.villages.length === 0) {
+      showToast('No villages created yet. Login as Main Operator first.', 'warning');
+      return;
+    }
+    document.getElementById('villageOpModalTitle').textContent = 'Add Village Operator';
+    document.getElementById('villageOpLoginForm').classList.add('hidden');
+    document.getElementById('villageOpCreateForm').classList.remove('hidden');
+    document.getElementById('villageOpCreateForm').reset();
+
+    const vSel = document.getElementById('voVillageSelect');
+    vSel.innerHTML = state.villages.map((v) => `<option value="${v.id}">${v.name} (${v.code})</option>`).join('');
+    const updateAutoId = () => {
+      const v = state.villages.find((vil) => vil.id === vSel.value);
+      document.getElementById('voCreateIdInput').value = v ? `VO-${v.code}` : '';
+    };
+    vSel.onchange = updateAutoId;
+    updateAutoId();
+    openModal('villageOpModal');
+  });
+
+  document.getElementById('villageOpCreateForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const mainPin = document.getElementById('voMainPinInput').value.trim();
+    if (mainPin !== state.adminPin) {
+      showToast('Admin PIN incorrect!', 'error');
+      return;
+    }
+    const villageId = document.getElementById('voVillageSelect').value;
+    const opId = document.getElementById('voCreateIdInput').value.trim();
+    const password = document.getElementById('voCreatePassInput').value.trim();
+    const confirmPass = document.getElementById('voCreateConfirmPassInput').value.trim();
+    if (password !== confirmPass) {
+      showToast('Passwords do not match!', 'error');
+      return;
+    }
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    if (ops.some((o) => o.villageId === villageId || o.id.toLowerCase() === opId.toLowerCase())) {
+      showToast('Already this village has User!!', 'error');
+      return;
+    }
+    ops.push({ id: opId, password, villageId });
+    await dbHelper.setSetting('villageOperators', ops);
+    closeModal('villageOpModal');
+    showToast('User Created Successfully!');
+  });
+
+  document.getElementById('villageOpLoginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const opId = document.getElementById('voLoginIdInput').value.trim();
+    const pass = document.getElementById('voLoginPassInput').value.trim();
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const opExists = ops.find((o) => o.id.toLowerCase() === opId.toLowerCase());
+    if (!opExists) {
+      showToast('This village does not exist with User!', 'error');
+      return;
+    }
+    if (opExists.password !== pass) {
+      showToast('Password or PIN is incorrect!', 'error');
+      return;
+    }
+    const found = opExists;
+    const sessionToken = `${found.id}_${Date.now()}`;
+    state.sessionToken = sessionToken;
+    localStorage.setItem('vd_active_session', sessionToken);
+    state.villageOperator = found;
+    state.isAdmin = false;
+    state.selectedVillageId = found.villageId;
+    closeModal('villageOpModal');
+    appLockOverlay.classList.add('hidden');
+    updateAdminUI();
+    renderAll();
+    showToast('Logged Successfully!');
+  });
+});
+
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+async function loadAllData() {
+  state.villages = await dbHelper.getAll('villages');
+  state.members = await dbHelper.getAll('members');
+  state.customColumns = await dbHelper.getAll('customColumns');
+  state.adminPin = await dbHelper.getSetting('adminPin', '2852');
+  const savedCloudUrl = await dbHelper.getSetting('cloudDbUrl', '');
+  const cloudInput = document.getElementById('cloudDbUrlInput');
+  if (cloudInput) cloudInput.value = savedCloudUrl;
+
+  // Update Hukumpeta mandal panchayat Bakkuru -> Bakuru
+  const importedMap = await dbHelper.getSetting('importedPanchayats', {});
+  if (Array.isArray(importedMap['hukumpeta'])) {
+    let changed = false;
+    importedMap['hukumpeta'] = importedMap['hukumpeta'].map((p) => {
+      if (p.toLowerCase() === 'bakkuru') { changed = true; return 'Bakuru'; }
+      return p;
+    });
+    if (changed) await dbHelper.setSetting('importedPanchayats', importedMap);
+  }
+  for (const v of state.villages) {
+    if (v.mandal && v.mandal.toLowerCase() === 'hukumpeta' && v.panchayat && v.panchayat.toLowerCase() === 'bakkuru') {
+      v.panchayat = 'Bakuru';
+      await dbHelper.put('villages', v);
+    }
+  }
+}
+
+// ==================== SECURITY & CRYPTO HELPERS ====================
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function deriveAesKey(passphrase, salt) {
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function encryptPayload(plainText, passphrase) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveAesKey(passphrase, salt);
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plainText));
+  const toB64 = (arr) => btoa(String.fromCharCode(...new Uint8Array(arr)));
+  return JSON.stringify({ encrypted: true, alg: 'AES-GCM-256', salt: toB64(salt), iv: toB64(iv), data: toB64(cipher) });
+}
+
+async function decryptPayload(encryptedJson, passphrase) {
+  const obj = JSON.parse(encryptedJson);
+  if (!obj.encrypted) return encryptedJson;
+  const fromB64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const key = await deriveAesKey(passphrase, fromB64(obj.salt));
+  const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(obj.iv) }, key, fromB64(obj.data));
+  return new TextDecoder().decode(plainBuf);
+}
+
+// ==================== HELPERS ====================
+function generateId(prefix = 'id') {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function calculateAge(dobStr) {
+  if (!dobStr) return '';
+  const dob = new Date(dobStr);
+  if (isNaN(dob.getTime())) return '';
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age >= 0 ? age : 0;
+}
+
+function formatDOB(dobStr) {
+  if (!dobStr) return '-';
+  const parts = dobStr.split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  }
+  return dobStr;
+}
+
+function maskNumber(val) {
+  if (!val) return '-';
+  const str = String(val);
+  if (!state.maskAadhaar) return str;
+  if (str.length <= 4) return 'XXXX';
+  return 'X'.repeat(str.length - 4) + str.slice(-4);
+}
+
+function formatAadhaar(num) {
+  if (!num) return '-';
+  if (state.maskAadhaar && num.length === 12) {
+    return `XXXX-XXXX-${num.slice(8)}`;
+  }
+  return num;
+}
+
+window.copyFamilyId = function (familyId) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(familyId).then(() => {
+      showToast(`Copied: ${familyId}`);
+    }).catch(() => {
+      showToast(`Family ID: ${familyId}`);
+    });
+  } else {
+    showToast(`Family ID: ${familyId}`);
+  }
+};
+
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 3200);
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+function showConfirm(message, onConfirm) {
+  document.getElementById('confirmMessage').textContent = message;
+  const okBtn = document.getElementById('confirmOkBtn');
+  const newBtn = okBtn.cloneNode(true);
+  okBtn.parentNode.replaceChild(newBtn, okBtn);
+  newBtn.addEventListener('click', () => {
+    closeModal('confirmModal');
+    onConfirm();
+  });
+  openModal('confirmModal');
+}
+
+// ==================== THEME & LANGUAGE ====================
+function applyTheme(theme) {
+  state.theme = theme;
+  localStorage.setItem('vd_theme', theme);
+  document.documentElement.setAttribute('data-theme', theme);
+  document.getElementById('themeIcon').textContent = theme === 'dark' ? '☀️' : '🌙';
+  if (typeof renderAll === 'function' && state.members) renderAll();
+}
+
+function applyLanguage(lang) {
+  state.lang = lang;
+  localStorage.setItem('vd_lang', lang);
+  document.documentElement.lang = lang === 'te' ? 'te' : 'en';
+  document.getElementById('langLabel').textContent = lang === 'en' ? 'తెలుగు' : 'English';
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    el.textContent = t(key, lang);
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    el.placeholder = t(key, lang);
+  });
+
+  updateAdminUI();
+  renderAll();
+}
+
+function updateAdminUI() {
+  const lockBtn = document.getElementById('adminLockBtn');
+  const lockIcon = document.getElementById('adminLockIcon');
+  const lockText = document.getElementById('adminLockText');
+
+  const logoutBtn = document.getElementById('logoutBtn');
+  if (state.isAdmin) {
+    lockBtn.className = 'btn btn-pill btn-lock-unlocked';
+    lockBtn.classList.remove('hidden');
+    lockIcon.textContent = '🔓';
+    lockText.textContent = t('adminUnlocked', state.lang);
+    if (logoutBtn) logoutBtn.classList.remove('hidden');
+  } else if (state.villageOperator) {
+    lockBtn.classList.add('hidden');
+    if (logoutBtn) logoutBtn.classList.remove('hidden');
+  } else {
+    lockBtn.className = 'btn btn-pill btn-lock-locked';
+    lockBtn.classList.remove('hidden');
+    lockIcon.textContent = '🔒';
+    lockText.textContent = t('viewOnly', state.lang);
+    if (logoutBtn) logoutBtn.classList.add('hidden');
+  }
+
+  document.querySelectorAll('.admin-only').forEach((el) => {
+    if (state.isAdmin) {
+      el.classList.remove('hidden');
+    } else if (state.villageOperator) {
+      // Village Operator can ONLY Add Families / Add Family Members
+      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn';
+      el.classList.toggle('hidden', !allowed);
+    } else {
+      el.classList.add('hidden');
+    }
+  });
+}
+
+function updateViewToggleUI() {
+  const isTable = state.viewMode === 'table';
+  document.getElementById('viewTableBtn').classList.toggle('active', isTable);
+  document.getElementById('viewCardBtn').classList.toggle('active', !isTable);
+  document.getElementById('tableViewContainer').classList.toggle('hidden', !isTable);
+  document.getElementById('cardViewContainer').classList.toggle('hidden', isTable);
+}
+
+// ==================== RENDERING ====================
+function getFilteredMembers() {
+  let list = [...state.members];
+
+  if (state.selectedVillageId !== 'ALL') {
+    list = list.filter((m) => m.villageId === state.selectedVillageId);
+  }
+
+  if (state.searchQuery.trim()) {
+    const q = state.searchQuery.trim().toLowerCase();
+    list = list.filter((m) => {
+      const village = state.villages.find((v) => v.id === m.villageId);
+      const vName = village ? village.name.toLowerCase() : '';
+      return (
+        (m.nameEn && m.nameEn.toLowerCase().includes(q)) ||
+        (m.nameTe && m.nameTe.toLowerCase().includes(q)) ||
+        (m.familyId && m.familyId.toLowerCase().includes(q)) ||
+        (m.riceCard && m.riceCard.toLowerCase().includes(q)) ||
+        (m.mobile && m.mobile.includes(q)) ||
+        vName.includes(q)
+      );
+    });
+  }
+
+  // Sort strictly by Family ID, then Head first, then creation order
+  list.sort((a, b) => {
+    if (a.familyId !== b.familyId) {
+      return a.familyId.localeCompare(b.familyId, undefined, { numeric: true });
+    }
+    if (a.relation === 'Head' && b.relation !== 'Head') return -1;
+    if (b.relation === 'Head' && a.relation !== 'Head') return 1;
+    return (a.createdAt || 0) - (b.createdAt || 0);
+  });
+
+  return list;
+}
+
+function renderAll() {
+  renderStats();
+  renderVillageDropdown();
+  const filtered = getFilteredMembers();
+  const emptyEl = document.getElementById('emptyState');
+
+  if (filtered.length === 0) {
+    emptyEl.classList.remove('hidden');
+    document.getElementById('tableViewContainer').classList.add('hidden');
+    document.getElementById('cardViewContainer').classList.add('hidden');
+  } else {
+    emptyEl.classList.add('hidden');
+    updateViewToggleUI();
+    renderTable(filtered);
+    renderCards(filtered);
+  }
+}
+
+function renderStats() {
+  const scopedMembers = state.selectedVillageId === 'ALL'
+    ? state.members
+    : state.members.filter((m) => m.villageId === state.selectedVillageId);
+
+  document.getElementById('statVillages').textContent = state.villages.length;
+  const uniqueFamilies = new Set(scopedMembers.map((m) => m.familyId));
+  document.getElementById('statFamilies').textContent = uniqueFamilies.size;
+  document.getElementById('statMembers').textContent = scopedMembers.length;
+  document.getElementById('statPopulation').textContent = scopedMembers.length;
+
+  let male = 0;
+  let female = 0;
+  let children = 0;
+  scopedMembers.forEach((m) => {
+    if (m.gender === 'Male') male++;
+    else if (m.gender === 'Female') female++;
+    const age = calculateAge(m.dob);
+    if (age !== '' && age < 18) children++;
+  });
+
+  document.getElementById('statMale').textContent = male;
+  document.getElementById('statFemale').textContent = female;
+  document.getElementById('statChildren').textContent = children;
+}
+
+function renderVillageDropdown() {
+  const select = document.getElementById('villageSelect');
+  const current = state.selectedVillageId;
+  if (state.villageOperator) {
+    const v = state.villages.find((vil) => vil.id === state.villageOperator.villageId);
+    select.innerHTML = v ? `<option value="${v.id}">${v.name} (${v.code})</option>` : '';
+    select.value = v ? v.id : '';
+    state.selectedVillageId = select.value;
+    return;
+  }
+  select.innerHTML = `<option value="ALL">${t('allVillages', state.lang)}</option>`;
+  state.villages.forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.id;
+    opt.textContent = `${v.name} (${v.code})`;
+    select.appendChild(opt);
+  });
+  select.value = state.villages.some((v) => v.id === current) ? current : 'ALL';
+}
+
+function renderTable(members) {
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const lang = state.lang;
+
+  // Build Header
+  let headerHtml = `<tr>
+    <th>${t('sno', lang)}</th>
+    <th>Fam S.No</th>
+    <th>${t('familyId', lang)}</th>
+    <th>${t('name', lang)}</th>
+    <th>${t('gender', lang)}</th>
+    <th>${t('relation', lang).replace(' *', '')}</th>
+    <th>${t('dob', lang).replace(' *', '')}</th>
+    <th>${t('age', lang).replace(' (Auto)', '').replace(' (ఆటో)', '')}</th>
+    <th>${t('caste', lang)}</th>
+    <th>${t('riceCard', lang)}</th>
+    <th>${t('aadhaar', lang)}</th>
+    <th>${t('jobCard', lang)}</th>
+    <th>${t('bankAcc', lang)}</th>
+    <th>${t('ifsc', lang)}</th>
+    <th>${t('mobile', lang)}</th>
+    <th>${t('education', lang)}</th>`;
+
+  state.customColumns.forEach((col) => {
+    const colLabel = lang === 'te' && col.nameTe ? col.nameTe : col.nameEn;
+    headerHtml += `<th>${colLabel}</th>`;
+  });
+
+  headerHtml += `<th>${t('remarks', lang)}</th>
+    <th>${t('actions', lang)}</th></tr>`;
+  thead.innerHTML = headerHtml;
+
+  // Build Rows
+  let bodyHtml = '';
+  let lastFamilyId = null;
+  let famSno = 0;
+  const totalDashCols = 17 + state.customColumns.length;
+
+  members.forEach((m, index) => {
+    const isNewFamily = m.familyId !== lastFamilyId;
+    if (isNewFamily && lastFamilyId !== null) {
+      bodyHtml += `<tr class="table-family-gap"><td colspan="${totalDashCols}" style="height:8px; border:none; background:transparent; padding:0;"></td></tr>`;
+    }
+    famSno = isNewFamily ? 1 : famSno + 1;
+    lastFamilyId = m.familyId;
+    const displayName = lang === 'te' ? (m.nameTe || m.nameEn) : m.nameEn;
+    const age = calculateAge(m.dob);
+
+    bodyHtml += `<tr class="${isNewFamily ? 'family-group-row' : ''}">
+      <td>${index + 1}</td>
+      <td>${famSno}</td>
+      <td><span class="family-badge">${m.familyId}</span> <button class="btn btn-outline btn-sm" style="padding:2px 5px; font-size:0.7rem;" onclick="copyFamilyId('${m.familyId}')" title="Copy Family ID">📋</button></td>
+      <td><strong>${displayName}</strong></td>
+      <td>${m.gender || '-'}</td>
+      <td><span class="relation-badge ${m.relation === 'Head' ? 'relation-head' : ''}">${m.relation}</span></td>
+      <td>${formatDOB(m.dob)}</td>
+      <td>${age !== '' ? age : '-'}</td>
+      <td>${m.caste ? (m.subcaste ? `${m.caste} (${m.subcaste})` : m.caste) : (m.subcaste || '-')}</td>
+      <td>${maskNumber(m.riceCard)}</td>
+      <td>${formatAadhaar(m.aadhaar)}</td>
+      <td>${maskNumber(m.jobCard)}</td>
+      <td>${maskNumber(m.bankAcc)}</td>
+      <td>${m.ifsc || '-'}</td>
+      <td>${maskNumber(m.mobile)}</td>
+      <td>${m.education || '-'}</td>`;
+
+    state.customColumns.forEach((col) => {
+      const val = (m.customFields && m.customFields[col.id]) || '-';
+      bodyHtml += `<td>${val}</td>`;
+    });
+
+    bodyHtml += `<td>${m.remarks || '-'}</td>
+      <td>
+      <div class="row-actions">
+        <button class="btn btn-outline btn-sm" onclick="printFamily('${m.familyId}')" title="Print Family PDF">🖨️</button>
+        ${state.isAdmin ? `
+          <button class="btn btn-outline btn-sm" onclick="openEditMember('${m.id}')" title="Edit">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteMember('${m.id}')" title="Delete">🗑️</button>
+        ` : ''}
+      </div>
+    </td></tr>`;
+  });
+
+  tbody.innerHTML = bodyHtml;
+}
+
+function renderCards(members) {
+  const container = document.getElementById('cardViewContainer');
+  const lang = state.lang;
+  const familyColors = state.theme === 'dark'
+    ? ['#11221c', '#131d2e', '#1c162e', '#261e12', '#291521', '#12222b', '#142419', '#261a12']
+    : ['#ecfdf5', '#eff6ff', '#f5f3ff', '#fef3c7', '#fce7f3', '#e0f2fe', '#f0fdf4', '#fff7ed'];
+  const cardTextColor = state.theme === 'dark' ? '#f9fafb' : '#111827';
+  const subTextColor = state.theme === 'dark' ? '#d1d5db' : '#4b5563';
+
+  // Group members by familyId and pick Head of the Family for each card
+  const familiesMap = new Map();
+  members.forEach((m) => {
+    if (!familiesMap.has(m.familyId)) {
+      familiesMap.set(m.familyId, []);
+    }
+    familiesMap.get(m.familyId).push(m);
+  });
+
+  let colorIdx = 0;
+  let html = '';
+
+  familiesMap.forEach((famMembers, familyId) => {
+    const head = famMembers.find((m) => m.relation === 'Head') || famMembers[0];
+    const cardBg = familyColors[colorIdx % familyColors.length];
+    colorIdx++;
+
+    const displayName = lang === 'te' ? (head.nameTe || head.nameEn) : head.nameEn;
+    const age = calculateAge(head.dob);
+
+    html += `<div class="member-card" style="background-color: ${cardBg}; color: ${cardTextColor};">
+      <div class="member-card-header">
+        <div>
+          <span class="family-badge">${familyId}</span> <button class="btn btn-outline btn-sm" style="padding:2px 5px; font-size:0.7rem;" onclick="copyFamilyId('${familyId}')" title="Copy Family ID">📋</button>
+          <h4 style="margin-top:4px;">${displayName}</h4>
+        </div>
+        <div style="text-align:right;">
+          <span class="relation-badge relation-head">${head.relation}</span>
+          <div style="font-size:0.72rem; color:${subTextColor}; margin-top:4px;">👥 ${famMembers.length} ${famMembers.length === 1 ? 'Member' : 'Members'}</div>
+        </div>
+      </div>
+      <div class="member-card-body">
+        <div class="member-card-field"><span>${t('gender', lang)}</span>${head.gender || '-'}</div>
+        <div class="member-card-field"><span>${t('age', lang)}</span>${age !== '' ? age : '-'} (${formatDOB(head.dob)})</div>
+        <div class="member-card-field"><span>${t('caste', lang)}</span>${head.caste ? (head.subcaste ? `${head.caste} (${head.subcaste})` : head.caste) : (head.subcaste || '-')}</div>
+        <div class="member-card-field"><span>${t('mobile', lang)}</span>${maskNumber(head.mobile)}</div>
+        <div class="member-card-field"><span>${t('riceCard', lang)}</span>${maskNumber(head.riceCard)}</div>
+        <div class="member-card-field"><span>${t('aadhaar', lang)}</span>${formatAadhaar(head.aadhaar)}</div>
+        ${state.customColumns.filter((c) => !c.hidden).map((col) => {
+          const label = lang === 'te' && col.nameTe ? col.nameTe : col.nameEn;
+          const val = (head.customFields && head.customFields[col.id]) || '-';
+          return `<div class="member-card-field"><span>${label}</span>${val}</div>`;
+        }).join('')}
+      </div>
+      <div class="row-actions" style="margin-top:8px; justify-content:space-between; align-items:center;">
+        <button class="btn btn-primary btn-sm" onclick="openFamilyDetails('${familyId}')">👁️ View Family (${famMembers.length})</button>
+        <button class="btn btn-outline btn-sm" onclick="printFamily('${familyId}')">🖨️ PDF</button>
+      </div>
+    </div>`;
+  });
+
+  container.innerHTML = html;
+}
+
+window.openFamilyDetails = function (familyId) {
+  const lang = state.lang;
+  const famMembers = state.members
+    .filter((m) => m.familyId === familyId)
+    .sort((a, b) => (a.relation === 'Head' ? -1 : b.relation === 'Head' ? 1 : (a.createdAt || 0) - (b.createdAt || 0)));
+
+  if (famMembers.length === 0) return;
+
+  const head = famMembers.find((m) => m.relation === 'Head') || famMembers[0];
+  const headName = lang === 'te' ? (head.nameTe || head.nameEn) : head.nameEn;
+
+  document.getElementById('familyDetailsTitle').textContent = `${familyId} — ${headName}`;
+  document.getElementById('familyDetailsSubtitle').textContent = `${t('totalMembers', lang)}: ${famMembers.length}`;
+
+  const body = document.getElementById('familyDetailsBody');
+  let html = '';
+  famMembers.forEach((m, idx) => {
+    const displayName = lang === 'te' ? (m.nameTe || m.nameEn) : m.nameEn;
+    const age = calculateAge(m.dob);
+    html += `<div class="member-card" style="margin:0;">
+      <div class="member-card-header">
+        <div>
+          <strong>#${idx + 1} ${displayName}</strong>
+        </div>
+        <span class="relation-badge ${m.relation === 'Head' ? 'relation-head' : ''}">${m.relation}</span>
+      </div>
+      <div class="member-card-body">
+        <div class="member-card-field"><span>${t('gender', lang)}</span>${m.gender || '-'}</div>
+        <div class="member-card-field"><span>${t('age', lang)}</span>${age !== '' ? age : '-'} (${formatDOB(m.dob)})</div>
+        <div class="member-card-field"><span>${t('caste', lang)}</span>${m.caste ? (m.subcaste ? `${m.caste} (${m.subcaste})` : m.caste) : (m.subcaste || '-')}</div>
+        <div class="member-card-field"><span>${t('mobile', lang)}</span>${maskNumber(m.mobile)}</div>
+        <div class="member-card-field"><span>${t('riceCard', lang)}</span>${maskNumber(m.riceCard)}</div>
+        <div class="member-card-field"><span>${t('aadhaar', lang)}</span>${formatAadhaar(m.aadhaar)}</div>
+        <div class="member-card-field"><span>${t('jobCard', lang)}</span>${maskNumber(m.jobCard)}</div>
+        <div class="member-card-field"><span>${t('education', lang)}</span>${m.education || '-'}</div>
+        ${state.customColumns.filter((c) => !c.hidden).map((col) => {
+          const label = lang === 'te' && col.nameTe ? col.nameTe : col.nameEn;
+          const val = (m.customFields && m.customFields[col.id]) || '-';
+          return `<div class="member-card-field"><span>${label}</span>${val}</div>`;
+        }).join('')}
+      </div>
+      ${state.isAdmin ? `
+      <div class="row-actions" style="margin-top:6px; justify-content:flex-end;">
+        <button class="btn btn-outline btn-sm" onclick="closeModal('familyDetailsModal'); openEditMember('${m.id}')">✏️ Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="closeModal('familyDetailsModal'); deleteMember('${m.id}')">🗑️</button>
+      </div>` : ''}
+    </div>`;
+  });
+
+  body.innerHTML = html;
+  const famMaskBtn = document.getElementById('familyDetailsMaskBtn');
+  const famMaskText = document.getElementById('familyDetailsMaskText');
+  if (famMaskBtn && famMaskText) {
+    famMaskText.textContent = t(state.maskAadhaar ? 'maskAadhaar' : 'unmaskAadhaar', lang);
+    famMaskBtn.onclick = () => {
+      state.maskAadhaar = !state.maskAadhaar;
+      document.getElementById('maskAadhaarText').textContent = t(
+        state.maskAadhaar ? 'maskAadhaar' : 'unmaskAadhaar',
+        state.lang
+      );
+      renderAll();
+      openFamilyDetails(familyId);
+    };
+  }
+  const addMemBtn = document.getElementById('familyDetailsAddMemberBtn');
+  addMemBtn.classList.toggle('hidden', !state.isAdmin && !state.villageOperator);
+  addMemBtn.onclick = () => {
+    closeModal('familyDetailsModal');
+    openMemberModal('add_member', null, familyId);
+  };
+  const printBtn = document.getElementById('familyDetailsPrintBtn');
+  printBtn.onclick = () => printFamily(familyId);
+
+  openModal('familyDetailsModal');
+};
+
+// ==================== EVENTS & WORKFLOWS ====================
+function bindEvents() {
+  // Theme & Language
+  document.getElementById('themeToggleBtn').addEventListener('click', () => {
+    applyTheme(state.theme === 'light' ? 'dark' : 'light');
+  });
+
+  document.getElementById('langToggleBtn').addEventListener('click', () => {
+    applyLanguage(state.lang === 'en' ? 'te' : 'en');
+  });
+
+  // Logout (Main & Village Operators)
+  document.getElementById('logoutBtn').addEventListener('click', () => {
+    state.isAdmin = false;
+    state.villageOperator = null;
+    state.selectedVillageId = 'ALL';
+    updateAdminUI();
+    renderAll();
+    const lockOverlay = document.getElementById('appLockOverlay');
+    const lockInput = document.getElementById('appLockPinInput');
+    if (lockInput) lockInput.value = '';
+    if (lockOverlay) {
+      lockOverlay.classList.remove('hidden');
+      if (lockInput) setTimeout(() => lockInput.focus(), 50);
+    }
+    showToast('Logged out');
+  });
+
+  // Admin Lock
+  document.getElementById('adminLockBtn').addEventListener('click', () => {
+    if (state.isAdmin) {
+      state.isAdmin = false;
+      updateAdminUI();
+      renderAll();
+      showToast('Locked to View-Only Mode');
+    } else {
+      document.getElementById('pinInput').value = '';
+      openModal('pinModal');
+      setTimeout(() => document.getElementById('pinInput').focus(), 50);
+    }
+  });
+
+  // Forgot PIN & Recovery
+  let generatedOtp = null;
+  document.getElementById('forgotPinBtn').addEventListener('click', () => {
+    closeModal('pinModal');
+    generatedOtp = null;
+    openModal('forgotPinModal');
+  });
+
+  document.getElementById('recoveryMethodSelect').addEventListener('change', (e) => {
+    const isOtp = e.target.value === 'otp';
+    document.getElementById('recoverQuestionsForm').classList.toggle('hidden', isOtp);
+    document.getElementById('recoverOtpForm').classList.toggle('hidden', !isOtp);
+  });
+
+  document.getElementById('secQuestionsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const dob = document.getElementById('secDobInput').value.trim();
+    const book = document.getElementById('secBookInput').value.trim().toLowerCase();
+    await dbHelper.setSetting('secDob', dob);
+    await dbHelper.setSetting('secBook', book);
+    showToast('Security questions saved');
+  });
+
+  document.getElementById('recoverQuestionsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const savedDob = await dbHelper.getSetting('secDob', '');
+    const savedBook = await dbHelper.getSetting('secBook', '');
+    if (!savedDob || !savedBook) {
+      showToast('Security questions not set yet. Use Free OTP recovery.', 'warning');
+      return;
+    }
+    const dobAns = document.getElementById('recDobInput').value.trim();
+    const bookAns = document.getElementById('recBookInput').value.trim().toLowerCase();
+    const newPin = document.getElementById('recNewPinQ').value.trim();
+    if (!dobAns && !bookAns) {
+      showToast('Please answer at least one security question', 'warning');
+      return;
+    }
+    if ((dobAns && dobAns === savedDob) || (bookAns && bookAns === savedBook)) {
+      state.adminPin = newPin;
+      await dbHelper.setSetting('adminPin', newPin);
+      closeModal('forgotPinModal');
+      showToast('Operator PIN reset successfully!');
+    } else {
+      showToast('Incorrect security answer', 'error');
+    }
+  });
+
+  document.getElementById('sendFreeOtpBtn').addEventListener('click', async () => {
+    generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+    const btn = document.getElementById('sendFreeOtpBtn');
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+    try {
+      const formData = new FormData();
+      formData.append('_subject', 'Village Data - Operator PIN Recovery OTP');
+      formData.append('_captcha', 'false');
+      formData.append('email', 'krjh1998@gmail.com');
+      formData.append('message', `Your 6-digit Operator PIN recovery OTP is: ${generatedOtp}`);
+
+      const res = await fetch('https://formsubmit.co/ajax/krjh1998@gmail.com', {
+        method: 'POST',
+        headers: { 'Accept': 'application/json' },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === 'false') {
+        // Fallback to standard POST with no-cors so it works on file:// and localhost
+        await fetch('https://formsubmit.co/krjh1998@gmail.com', {
+          method: 'POST',
+          mode: 'no-cors',
+          body: formData
+        });
+      }
+      showToast('OTP sent to your Registered E-MAIL');
+    } catch (err) {
+      showToast('Failed to send OTP: ' + (err.message || 'Check internet / activate FormSubmit'), 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '📧 Send OTP';
+    }
+  });
+
+  document.getElementById('recoverOtpForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const enteredOtp = document.getElementById('recOtpInput').value.trim();
+    const newPin = document.getElementById('recNewPinOtp').value.trim();
+    if (generatedOtp && enteredOtp === generatedOtp) {
+      state.adminPin = newPin;
+      await dbHelper.setSetting('adminPin', newPin);
+      generatedOtp = null;
+      closeModal('forgotPinModal');
+      showToast('Operator PIN reset via OTP!');
+    } else {
+      showToast('Invalid OTP', 'error');
+    }
+  });
+
+  window.unlockOperator = async () => {
+    const sessionToken = `ADMIN_${Date.now()}`;
+    state.sessionToken = sessionToken;
+    localStorage.setItem('vd_active_session', sessionToken);
+    state.isAdmin = true;
+    closeModal('pinModal');
+    updateAdminUI();
+    renderAll();
+    showToast('Data Entry Operator Mode Unlocked');
+    const secDob = await dbHelper.getSetting('secDob', '');
+    const secBook = await dbHelper.getSetting('secBook', '');
+    if (!secDob || !secBook) {
+      showToast('First-time setup: Please set your Security Questions!', 'warning');
+      openModal('settingsModal');
+      setTimeout(() => document.getElementById('secDobInput').focus(), 100);
+    }
+  };
+
+  document.getElementById('pinInput').addEventListener('input', (e) => {
+    if (e.target.value === state.adminPin) {
+      unlockOperator();
+    }
+  });
+
+  document.getElementById('pinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const entered = document.getElementById('pinInput').value;
+    if (entered === state.adminPin) {
+      await unlockOperator();
+    } else {
+      showToast('Incorrect PIN', 'error');
+    }
+  });
+
+  // Modal Close Buttons
+  document.querySelectorAll('[data-close]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
+  });
+
+  // Village Filter & Search
+  document.getElementById('villageSelect').addEventListener('change', (e) => {
+    state.selectedVillageId = e.target.value;
+    renderAll();
+  });
+
+  const searchInput = document.getElementById('globalSearch');
+  const clearBtn = document.getElementById('clearSearchBtn');
+  searchInput.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    clearBtn.classList.toggle('hidden', !state.searchQuery);
+    renderAll();
+  });
+  clearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    state.searchQuery = '';
+    clearBtn.classList.add('hidden');
+    renderAll();
+  });
+
+  // View Mode
+  document.getElementById('viewTableBtn').addEventListener('click', () => {
+    state.viewMode = 'table';
+    updateViewToggleUI();
+  });
+  document.getElementById('viewCardBtn').addEventListener('click', () => {
+    state.viewMode = 'card';
+    updateViewToggleUI();
+  });
+
+  // Number Masking
+  document.getElementById('maskAadhaarBtn').addEventListener('click', () => {
+    state.maskAadhaar = !state.maskAadhaar;
+    document.getElementById('maskAadhaarText').textContent = t(
+      state.maskAadhaar ? 'maskAadhaar' : 'unmaskAadhaar',
+      state.lang
+    );
+    renderAll();
+  });
+
+  document.getElementById('villageDistrictInput').addEventListener('change', (e) => {
+    const dist = e.target.value;
+    const mandalSelect = document.getElementById('villageMandalInput');
+    const panchayatSelect = document.getElementById('villagePanchayatInput');
+    const savedMandals = state.villages.filter((v) => v.district === dist && v.mandal).map((v) => v.mandal);
+    const allMandals = Array.from(new Set([...((window.AP_MANDALS && window.AP_MANDALS[dist]) || []), ...savedMandals]));
+    mandalSelect.innerHTML = `<option value="">Select Mandal</option>` + allMandals.map((m) => `<option value="${m}">${m}</option>`).join('');
+    panchayatSelect.innerHTML = `<option value="">Select Panchayat</option>`;
+  });
+
+  document.getElementById('villageMandalInput').addEventListener('change', async (e) => {
+    const mandal = e.target.value;
+    const panchayatSelect = document.getElementById('villagePanchayatInput');
+    const savedPanchayats = state.villages
+      .filter((v) => v.mandal && v.mandal.toLowerCase() === mandal.toLowerCase() && v.panchayat)
+      .map((v) => v.panchayat);
+    const importedMap = await dbHelper.getSetting('importedPanchayats', {});
+    const importedForMandal = (mandal && importedMap[mandal.toLowerCase()]) || [];
+    const exactList = (window.AP_PANCHAYATS && window.AP_PANCHAYATS[mandal]) || null;
+    const defaults = exactList || [];
+    const formatPanchayat = (s) => {
+      const t = s.trim().toLowerCase();
+      return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+    };
+    const allPanchayats = Array.from(
+      new Set([...defaults, ...importedForMandal, ...savedPanchayats].map(formatPanchayat).filter(Boolean))
+    );
+    const importLabel = document.getElementById('importPanchayatLabel');
+    if (importLabel) {
+      const hideImport = mandal === 'Ananthagiri' || importedForMandal.length > 0;
+      importLabel.classList.toggle('hidden', hideImport);
+    }
+
+    panchayatSelect.innerHTML =
+      `<option value="">Select Panchayat</option>` +
+      allPanchayats.map((p) => `<option value="${p}">${p}</option>`).join('') +
+      (mandal && mandal !== 'Ananthagiri' && mandal !== 'Araku Valley' && importedForMandal.length === 0
+        ? `<option value="__CUSTOM__">+ Enter Custom Panchayat...</option>`
+        : '');
+    panchayatSelect.value = '';
+  });
+
+  document.getElementById('importPanchayatFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const mandal = document.getElementById('villageMandalInput').value;
+    if (!mandal) {
+      showToast('Please select a Mandal first', 'warning');
+      e.target.value = '';
+      return;
+    }
+    const text = await file.text();
+    const list = text.split(/[\r\n,]+/).map((s) => {
+      const t = s.trim().toLowerCase();
+      return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+    }).filter(Boolean);
+    if (list.length === 0) {
+      showToast('No panchayat names found in file', 'warning');
+      e.target.value = '';
+      return;
+    }
+    const importedMap = await dbHelper.getSetting('importedPanchayats', {});
+    const key = mandal.toLowerCase();
+    importedMap[key] = Array.from(new Set([...(importedMap[key] || []), ...list]));
+    await dbHelper.setSetting('importedPanchayats', importedMap);
+    document.getElementById('villageMandalInput').dispatchEvent(new Event('change'));
+    showToast(`Imported ${list.length} panchayat(s) for ${mandal}`);
+    e.target.value = '';
+  });
+
+  document.getElementById('villagePanchayatInput').addEventListener('change', (e) => {
+    if (e.target.value === '__CUSTOM__') {
+      const customName = prompt('Enter Gram Panchayat Name:');
+      if (customName && customName.trim()) {
+        const t = customName.trim().toLowerCase();
+        const val = t.charAt(0).toUpperCase() + t.slice(1);
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = val;
+        e.target.insertBefore(opt, e.target.lastElementChild);
+        e.target.value = val;
+      } else {
+        e.target.value = '';
+      }
+    }
+  });
+
+  // Add Village
+  document.getElementById('addVillageBtn').addEventListener('click', () => {
+    document.getElementById('villageForm').reset();
+    document.getElementById('editVillageId').value = '';
+    document.getElementById('villageModalTitle').textContent = t('createVillage', state.lang);
+    openModal('villageModal');
+  });
+
+  // Edit Village Details
+  document.getElementById('editVillageBtn').addEventListener('click', () => {
+    if (state.selectedVillageId === 'ALL') {
+      showToast('Please select a specific Village to edit', 'warning');
+      return;
+    }
+    const village = state.villages.find((v) => v.id === state.selectedVillageId);
+    if (!village) return;
+
+    document.getElementById('editVillageId').value = village.id;
+    document.getElementById('villageModalTitle').textContent = 'Edit Village Details';
+    document.getElementById('villageNameInput').value = village.name || '';
+    document.getElementById('villageCodeInput').value = village.code || '';
+
+    const distSelect = document.getElementById('villageDistrictInput');
+    distSelect.value = village.district || '';
+    distSelect.dispatchEvent(new Event('change'));
+
+    const mandalSelect = document.getElementById('villageMandalInput');
+    if (village.mandal && !Array.from(mandalSelect.options).some((o) => o.value === village.mandal)) {
+      const opt = document.createElement('option');
+      opt.value = village.mandal;
+      opt.textContent = village.mandal;
+      mandalSelect.appendChild(opt);
+    }
+    mandalSelect.value = village.mandal || '';
+    mandalSelect.dispatchEvent(new Event('change'));
+
+    const panchayatSelect = document.getElementById('villagePanchayatInput');
+    if (village.panchayat && !Array.from(panchayatSelect.options).some((o) => o.value === village.panchayat)) {
+      const opt = document.createElement('option');
+      opt.value = village.panchayat;
+      opt.textContent = village.panchayat;
+      panchayatSelect.insertBefore(opt, panchayatSelect.lastElementChild);
+    }
+    panchayatSelect.value = village.panchayat || '';
+
+    openModal('villageModal');
+  });
+
+  // Remove Village (asks Admin PIN again)
+  document.getElementById('deleteVillageBtn').addEventListener('click', () => {
+    if (state.selectedVillageId === 'ALL') {
+      showToast('Please select a specific Village to remove', 'warning');
+      return;
+    }
+    const village = state.villages.find((v) => v.id === state.selectedVillageId);
+    if (!village) return;
+
+    const enteredPin = prompt(`Enter Admin PIN to permanently delete "${village.name}" and all its families:`);
+    if (enteredPin === null) return;
+    if (enteredPin !== state.adminPin) {
+      showToast('Incorrect Admin PIN. Village not deleted.', 'error');
+      return;
+    }
+
+    showConfirm(`Confirm deleting village "${village.name}" (${village.code}) and all its members?`, async () => {
+      const toDelete = state.members.filter((m) => m.villageId === village.id);
+      for (const m of toDelete) {
+        await dbHelper.delete('members', m.id);
+      }
+      await dbHelper.delete('villages', village.id);
+      state.members = state.members.filter((m) => m.villageId !== village.id);
+      state.villages = state.villages.filter((v) => v.id !== village.id);
+      state.selectedVillageId = 'ALL';
+      renderAll();
+      showToast(`Village "${village.name}" removed`);
+    });
+  });
+
+  document.getElementById('villageForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById('editVillageId').value;
+    const name = document.getElementById('villageNameInput').value.trim();
+    const district = document.getElementById('villageDistrictInput').value;
+    const mandal = document.getElementById('villageMandalInput').value.trim();
+    const rawPanchayat = document.getElementById('villagePanchayatInput').value.trim().toLowerCase();
+    const panchayat = rawPanchayat ? rawPanchayat.charAt(0).toUpperCase() + rawPanchayat.slice(1) : '';
+    let code = document.getElementById('villageCodeInput').value.trim().toUpperCase();
+    if (!code) {
+      code = `VLG${String(state.villages.length + 1).padStart(2, '0')}`;
+    }
+    const village = { id: editId || generateId('vlg'), name, district, mandal, panchayat, code };
+    await dbHelper.put('villages', village);
+    if (editId) {
+      const idx = state.villages.findIndex((v) => v.id === editId);
+      if (idx !== -1) state.villages[idx] = village;
+      showToast(`Village "${name}" updated`);
+    } else {
+      state.villages.push(village);
+      showToast(`Village "${name}" created`);
+    }
+    state.selectedVillageId = village.id;
+    closeModal('villageModal');
+    renderAll();
+  });
+
+  // Add New Family
+  document.getElementById('addFamilyBtn').addEventListener('click', () => {
+    if (state.villages.length === 0) {
+      showToast('Please create a Village first!', 'warning');
+      openModal('villageModal');
+      return;
+    }
+    openMemberModal('new_family');
+  });
+
+  // Add Family Member (from Card/Table)
+  const addMemBtnEl = document.getElementById('addMemberBtn');
+  if (addMemBtnEl) {
+    addMemBtnEl.addEventListener('click', () => {
+      if (state.members.length === 0) {
+        showToast('Please add a Family first!', 'warning');
+        return;
+      }
+      openMemberModal('add_member');
+    });
+  }
+
+  // Auto-calculate Age on DOB change
+  document.getElementById('dobInput').addEventListener('change', (e) => {
+    document.getElementById('ageInput').value = calculateAge(e.target.value);
+  });
+
+  // Auto-uppercase & Auto-translate Name (English) -> పేరు (Telugu) via Google Translate
+  let translateTimer = null;
+  document.getElementById('nameEnInput').addEventListener('input', (e) => {
+    const start = e.target.selectionStart;
+    const end = e.target.selectionEnd;
+    e.target.value = e.target.value.toUpperCase();
+    if (start !== null && end !== null) e.target.setSelectionRange(start, end);
+
+    const text = e.target.value.trim();
+    clearTimeout(translateTimer);
+    if (!text) {
+      document.getElementById('nameTeInput').value = '';
+      return;
+    }
+    translateTimer = setTimeout(async () => {
+      try {
+        const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=te&dt=t&q=${encodeURIComponent(text)}`);
+        const data = await res.json();
+        if (Array.isArray(data) && Array.isArray(data[0])) {
+          const translated = data[0].map((part) => part[0]).join('');
+          if (translated) document.getElementById('nameTeInput').value = translated;
+        }
+      } catch (_) {}
+    }, 400);
+  });
+
+  // Save Member Form
+  document.getElementById('memberForm').addEventListener('submit', saveMember);
+
+  // Add Custom Column
+  document.getElementById('addColumnBtn').addEventListener('click', () => {
+    document.getElementById('columnForm').reset();
+    openModal('columnModal');
+  });
+
+  // AI Auto-Detect & Fill
+  let aiDetectedRecords = [];
+  document.getElementById('aiAutoFillBtn').addEventListener('click', () => {
+    if (state.villages.length === 0) {
+      showToast('Please create a Village first!', 'warning');
+      openModal('villageModal');
+      return;
+    }
+    const vSelect = document.getElementById('aiVillageSelect');
+    vSelect.innerHTML = '';
+    state.villages.forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = `${v.name} (${v.code})`;
+      vSelect.appendChild(opt);
+    });
+    if (state.selectedVillageId !== 'ALL') vSelect.value = state.selectedVillageId;
+    document.getElementById('aiFileInput').value = '';
+    document.getElementById('aiPreviewContainer').classList.add('hidden');
+    document.getElementById('aiConfirmImportBtn').classList.add('hidden');
+    document.getElementById('aiStatusBox').textContent = 'Upload a document or spreadsheet (JPG, PDF, Excel/CSV, DOC) to auto-detect records.';
+    aiDetectedRecords = [];
+    openModal('aiImportModal');
+  });
+
+  const runAiAnalysis = async () => {
+    const file = document.getElementById('aiFileInput').files[0];
+    if (!file) {
+      showToast('Please select a file first', 'warning');
+      return;
+    }
+    const statusBox = document.getElementById('aiStatusBox');
+    const instructions = (document.getElementById('aiInstructionsInput').value || '').trim();
+    statusBox.textContent = instructions
+      ? `🤖 Analyzing "${file.name}" with your instructions...`
+      : `🤖 Scanning "${file.name}"...`;
+
+    try {
+      let text = '';
+      const isPdf = file.name.toLowerCase().endsWith('.pdf');
+
+      if (isPdf) {
+        statusBox.textContent = `🤖 Reading PDF "${file.name}"...`;
+        if (!window.pdfjsLib) {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            s.onload = resolve;
+            s.onerror = () => reject(new Error('Failed to load PDF reader (check internet connection)'));
+            document.head.appendChild(s);
+          });
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          // Group PDF text items by Y-coordinate to reconstruct exact table rows
+          const rowsMap = new Map();
+          content.items.forEach((it) => {
+            const y = Math.round((it.transform[5] || 0) / 4) * 4;
+            if (!rowsMap.has(y)) rowsMap.set(y, []);
+            rowsMap.get(y).push({ x: it.transform[4] || 0, str: it.str });
+          });
+          const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+          sortedYs.forEach((y) => {
+            const rowText = rowsMap.get(y)
+              .sort((a, b) => a.x - b.x)
+              .map((it) => it.str)
+              .join('  ')
+              .trim();
+            if (rowText) text += rowText + '\n';
+          });
+        }
+        aiDetectedRecords = parseRecordsFromText(text, instructions);
+
+        // If scanned/image-only PDF, render pages to canvas and run Tesseract OCR
+        if (aiDetectedRecords.length === 0) {
+          statusBox.textContent = `🤖 Scanned PDF detected. Running AI OCR on "${file.name}"...`;
+          if (!window.Tesseract) {
+            await new Promise((resolve, reject) => {
+              const s = document.createElement('script');
+              s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+              s.onload = resolve;
+              s.onerror = () => reject(new Error('Failed to load AI OCR engine (check internet connection)'));
+              document.head.appendChild(s);
+            });
+          }
+          let ocrText = '';
+          for (let p = 1; p <= pdf.numPages; p++) {
+            const page = await pdf.getPage(p);
+            const viewport = page.getViewport({ scale: 2.0 });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+            const ocrRes = await window.Tesseract.recognize(canvas, 'eng');
+            ocrText += ((ocrRes && ocrRes.data && ocrRes.data.text) || '') + '\n';
+          }
+          aiDetectedRecords = parseRecordsFromText(ocrText, instructions);
+        }
+      } else {
+        if (!file.type.startsWith('image/')) {
+          text = await file.text();
+        }
+        aiDetectedRecords = parseRecordsFromText(text);
+
+        // If no selectable text found (e.g., scanned JPG/PNG), use online AI OCR (Tesseract.js)
+        if (aiDetectedRecords.length === 0) {
+          statusBox.textContent = `🤖 No selectable text found. Running online AI OCR on "${file.name}"...`;
+          if (!window.Tesseract) {
+            await new Promise((resolve, reject) => {
+              const s = document.createElement('script');
+              s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+              s.onload = resolve;
+              s.onerror = () => reject(new Error('Failed to load AI OCR engine (check internet connection)'));
+              document.head.appendChild(s);
+            });
+          }
+          const ocrResult = await window.Tesseract.recognize(file, 'eng');
+          aiDetectedRecords = parseRecordsFromText((ocrResult && ocrResult.data && ocrResult.data.text) || '');
+        }
+      }
+
+      const tbody = document.getElementById('aiPreviewBody');
+
+      if (aiDetectedRecords.length === 0) {
+        statusBox.textContent = `No household records could be detected in "${file.name}".`;
+        document.getElementById('aiPreviewContainer').classList.add('hidden');
+        document.getElementById('aiConfirmImportBtn').classList.add('hidden');
+        return;
+      }
+
+      tbody.innerHTML = aiDetectedRecords.map((r) => `<tr>
+        <td>${r.nameEn}</td>
+        <td>${r.relation}</td>
+        <td>${r.dob || '-'}</td>
+        <td>${r.aadhaar || '-'}</td>
+        <td>${r.mobile || '-'}</td>
+        <td>${r.riceCard || '-'}</td>
+        <td>${r.ifsc || '-'}</td>
+      </tr>`).join('');
+
+      statusBox.textContent = `✅ Auto-detected ${aiDetectedRecords.length} record(s) from "${file.name}". Click Import to save.`;
+      document.getElementById('aiPreviewContainer').classList.remove('hidden');
+      document.getElementById('aiConfirmImportBtn').classList.remove('hidden');
+    } catch (err) {
+      statusBox.textContent = 'Error reading file: ' + (err && err.message ? err.message : 'Unsupported file or network error.');
+    }
+  };
+
+  document.getElementById('aiFileInput').addEventListener('change', runAiAnalysis);
+  document.getElementById('aiAnalyzeBtn').addEventListener('click', runAiAnalysis);
+
+  document.getElementById('aiConfirmImportBtn').addEventListener('click', async () => {
+    if (aiDetectedRecords.length === 0) return;
+    const villageId = document.getElementById('aiVillageSelect').value;
+    const village = state.villages.find((v) => v.id === villageId);
+    const existingFamilies = new Set(
+      state.members.filter((m) => m.villageId === villageId).map((m) => m.familyId)
+    );
+    let famCount = existingFamilies.size;
+    let currentFamId = null;
+
+    for (const rec of aiDetectedRecords) {
+      if (!currentFamId || rec.relation === 'Head') {
+        famCount++;
+        currentFamId = `${village.code}-F${String(famCount).padStart(3, '0')}`;
+      }
+      const memberData = {
+        id: generateId('mem'),
+        villageId,
+        familyId: currentFamId,
+        nameEn: rec.nameEn,
+        nameTe: rec.nameTe || rec.nameEn,
+        relation: rec.relation || 'Head',
+        dob: rec.dob || '',
+        riceCard: rec.riceCard || '',
+        aadhaar: rec.aadhaar || '',
+        jobCard: rec.jobCard || '',
+        bankAcc: rec.bankAcc || '',
+        ifsc: rec.ifsc || '',
+        mobile: rec.mobile || '',
+        education: rec.education || '',
+        remarks: rec.remarks || 'AI Imported',
+        customFields: {},
+        createdAt: Date.now()
+      };
+      await dbHelper.put('members', memberData);
+      state.members.push(memberData);
+    }
+
+    closeModal('aiImportModal');
+    renderAll();
+    showToast(`Imported ${aiDetectedRecords.length} AI-detected records!`);
+  });
+
+  document.getElementById('columnForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nameEn = document.getElementById('colNameEnInput').value.trim();
+    const nameTe = document.getElementById('colNameTeInput').value.trim();
+    const col = { id: generateId('col'), nameEn, nameTe };
+    await dbHelper.put('customColumns', col);
+    state.customColumns.push(col);
+    closeModal('columnModal');
+    renderAll();
+    showToast(`Column "${nameEn}" added`);
+  });
+
+  // Settings & Backup
+  const renderVillageOpsManager = async () => {
+    const containers = [
+      document.getElementById('voManageList'),
+      document.getElementById('voManageListTop')
+    ].filter(Boolean);
+    if (containers.length === 0) return;
+    const searchQ = (document.getElementById('voSearchInput') ? document.getElementById('voSearchInput').value : '').trim().toLowerCase();
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const filteredOps = ops.filter((op) => {
+      if (!searchQ) return true;
+      const v = state.villages.find((vil) => vil.id === op.villageId);
+      const vText = v ? `${v.name} ${v.code}`.toLowerCase() : '';
+      return op.id.toLowerCase().includes(searchQ) || vText.includes(searchQ);
+    });
+    const html = filteredOps.length === 0
+      ? '<span class="text-sm text-muted">No matching Village Operators found.</span>'
+      : filteredOps.map((op) => {
+          const v = state.villages.find((vil) => vil.id === op.villageId);
+          const vName = v ? `${v.name} (${v.code})` : op.villageId;
+          return `<div style="display:flex; justify-content:space-between; align-items:center; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-input);">
+            <div><strong class="text-sm">${op.id}</strong> <span class="text-muted text-sm">— ${vName}</span></div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="resetVillageOpPass('${op.id}')">🔑 Reset Pass</button>
+          </div>`;
+        }).join('');
+    containers.forEach((c) => { c.innerHTML = html; });
+  };
+
+  document.getElementById('manageOpsBtn').addEventListener('click', () => {
+    const sInp = document.getElementById('voSearchInput');
+    if (sInp) sInp.value = '';
+    renderVillageOpsManager();
+    openModal('manageOpsModal');
+  });
+
+  document.getElementById('voSearchInput').addEventListener('input', () => {
+    renderVillageOpsManager();
+  });
+
+  window.resetVillageOpPass = async (opId) => {
+    const newPass = prompt(`Enter new password for Village Operator "${opId}" (min 4 chars):`);
+    if (!newPass || newPass.trim().length < 4) return;
+    const confirmNew = prompt(`Confirm new password for "${opId}":`);
+    if (newPass.trim() !== (confirmNew || '').trim()) {
+      showToast('Passwords do not match!', 'error');
+      return;
+    }
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const target = ops.find((o) => o.id === opId);
+    if (target) {
+      target.password = newPass.trim();
+      await dbHelper.setSetting('villageOperators', ops);
+      showToast(`Password updated for ${opId}`);
+    }
+  };
+
+  document.getElementById('settingsBtn').addEventListener('click', () => {
+    renderVillageOpsManager();
+    openModal('settingsModal');
+  });
+
+  document.getElementById('saveCloudUrlBtn').addEventListener('click', async () => {
+    const url = document.getElementById('cloudDbUrlInput').value.trim();
+    await dbHelper.setSetting('cloudDbUrl', url);
+    showToast(url ? 'Cloud Database link saved' : 'Cloud Database link cleared');
+  });
+
+  document.getElementById('cloudSyncBtn').addEventListener('click', async () => {
+    const url = document.getElementById('cloudDbUrlInput').value.trim();
+    if (!url) {
+      showToast('Please enter your Cloud Database link first', 'warning');
+      return;
+    }
+    try {
+      const payload = {
+        syncedAt: new Date().toISOString(),
+        villages: state.villages,
+        members: state.members,
+        customColumns: state.customColumns
+      };
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      showToast('Synced to Cloud Database successfully');
+    } catch (err) {
+      showToast('Cloud sync failed (saved offline): ' + err.message, 'error');
+    }
+  });
+  document.getElementById('exportCsvBtn').addEventListener('click', exportToCSV);
+  document.getElementById('exportJsonBtn').addEventListener('click', exportToJSON);
+  document.getElementById('importJsonInput').addEventListener('change', importFromJSON);
+
+  document.getElementById('changePinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const newPin = document.getElementById('newPinInput').value.trim();
+    if (newPin.length < 4) return;
+    state.adminPin = newPin;
+    await dbHelper.setSetting('adminPin', newPin);
+    document.getElementById('newPinInput').value = '';
+    showToast('Admin PIN updated');
+  });
+
+  // Confirm Print from Preview Modal
+  document.getElementById('confirmPrintBtn').addEventListener('click', () => {
+    window.print();
+  });
+
+  // Print Village PDF
+  document.getElementById('printVillageBtn').addEventListener('click', () => {
+    const filtered = getFilteredMembers();
+    if (filtered.length === 0) {
+      showToast('No records to print', 'warning');
+      return;
+    }
+    const village = state.villages.find((v) => v.id === state.selectedVillageId);
+    const title = village
+      ? `${village.name} (${village.code}) - ${t('villageReport', state.lang)}`
+      : `${t('allVillages', state.lang)} - ${t('villageReport', state.lang)}`;
+    triggerA4Print(filtered, title);
+  });
+}
+
+// ==================== MEMBER MODAL & CRUD ====================
+function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
+  const form = document.getElementById('memberForm');
+  form.reset();
+  document.getElementById('memberMode').value = mode;
+  document.getElementById('editMemberId').value = memberToEdit ? memberToEdit.id : '';
+
+  const vGroup = document.getElementById('modalVillageGroup');
+  const fGroup = document.getElementById('modalFamilyGroup');
+  const vSelect = document.getElementById('modalVillageSelect');
+  const fSearch = document.getElementById('modalFamilySearch');
+
+  // Populate Villages
+  vSelect.innerHTML = '';
+  state.villages.forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.id;
+    opt.textContent = `${v.name} (${v.code})`;
+    vSelect.appendChild(opt);
+  });
+  if (state.selectedVillageId !== 'ALL') {
+    vSelect.value = state.selectedVillageId;
+  }
+
+  // Populate Family IDs datalist
+  const fList = document.getElementById('familyIdList');
+  fList.innerHTML = '';
+  const familyMap = new Map();
+  state.members.forEach((m) => {
+    if (!familyMap.has(m.familyId) || m.relation === 'Head') {
+      familyMap.set(m.familyId, state.lang === 'te' ? (m.nameTe || m.nameEn) : m.nameEn);
+    }
+  });
+  familyMap.forEach((headName, fId) => {
+    const opt = document.createElement('option');
+    opt.value = fId;
+    opt.label = `${fId} - ${headName}`;
+    fList.appendChild(opt);
+  });
+
+  const addFamBtn = document.getElementById('modalAddFamMemberBtn');
+  if (addFamBtn) addFamBtn.classList.add('hidden');
+
+  if (mode === 'new_family') {
+    document.getElementById('memberModalTitle').textContent = t('addNewFamily', state.lang);
+    vGroup.classList.remove('hidden');
+    fGroup.classList.add('hidden');
+    fSearch.required = false;
+    vSelect.required = true;
+    document.getElementById('relationInput').value = 'Head';
+  } else if (mode === 'add_member') {
+    document.getElementById('memberModalTitle').textContent = t('addFamilyMember', state.lang);
+    vGroup.classList.add('hidden');
+    fGroup.classList.remove('hidden');
+    fSearch.required = true;
+    vSelect.required = false;
+    if (prefillFamilyId) {
+      const head = state.members.find((m) => m.familyId === prefillFamilyId && m.relation === 'Head') ||
+        state.members.find((m) => m.familyId === prefillFamilyId);
+      const headName = head ? (state.lang === 'te' ? (head.nameTe || head.nameEn) : head.nameEn) : '';
+      fSearch.value = headName ? `${prefillFamilyId} — ${headName}` : prefillFamilyId;
+    }
+    document.getElementById('relationInput').value = 'Wife';
+  } else if (mode === 'edit' && memberToEdit) {
+    if (addFamBtn) {
+      addFamBtn.classList.remove('hidden');
+      addFamBtn.onclick = () => openMemberModal('add_member', null, memberToEdit.familyId);
+    }
+    document.getElementById('memberModalTitle').textContent = 'Edit Member';
+    vGroup.classList.add('hidden');
+    fGroup.classList.add('hidden');
+    fSearch.required = false;
+    vSelect.required = false;
+
+    document.getElementById('nameEnInput').value = memberToEdit.nameEn || '';
+    document.getElementById('nameTeInput').value = memberToEdit.nameTe || '';
+    document.getElementById('relationInput').value = memberToEdit.relation || 'Other';
+    document.getElementById('genderInput').value = memberToEdit.gender || 'Male';
+    document.getElementById('dobInput').value = memberToEdit.dob || '';
+    document.getElementById('ageInput').value = calculateAge(memberToEdit.dob);
+    document.getElementById('casteInput').value = memberToEdit.caste || '';
+    document.getElementById('subcasteInput').value = memberToEdit.subcaste || '';
+    document.getElementById('riceCardInput').value = memberToEdit.riceCard || '';
+    document.getElementById('aadhaarInput').value = memberToEdit.aadhaar || '';
+    document.getElementById('jobCardInput').value = memberToEdit.jobCard || '';
+    document.getElementById('bankAccInput').value = memberToEdit.bankAcc || '';
+    document.getElementById('ifscInput').value = memberToEdit.ifsc || '';
+    document.getElementById('mobileInput').value = memberToEdit.mobile || '';
+    document.getElementById('educationInput').value = memberToEdit.education || '';
+    document.getElementById('remarksInput').value = memberToEdit.remarks || '';
+  }
+
+  // Render Dynamic Custom Fields
+  const customContainer = document.getElementById('customFieldsContainer');
+  customContainer.innerHTML = '';
+  state.customColumns.forEach((col) => {
+    const label = state.lang === 'te' && col.nameTe ? col.nameTe : col.nameEn;
+    const val = (memberToEdit && memberToEdit.customFields && memberToEdit.customFields[col.id]) || '';
+    const div = document.createElement('div');
+    div.className = 'form-group';
+    div.innerHTML = `<label>${label}</label>
+      <input type="text" class="form-input custom-field-input" data-col-id="${col.id}" value="${val}" />`;
+    customContainer.appendChild(div);
+  });
+
+  openModal('memberModal');
+}
+
+window.openEditMember = function (id) {
+  const member = state.members.find((m) => m.id === id);
+  if (member) openMemberModal('edit', member);
+};
+
+window.deleteMember = function (id) {
+  const member = state.members.find((m) => m.id === id);
+  if (!member) return;
+  showConfirm(`Delete ${member.nameEn} (${member.familyId})?`, async () => {
+    await dbHelper.delete('members', id);
+    state.members = state.members.filter((m) => m.id !== id);
+    renderAll();
+    showToast('Record deleted');
+  });
+};
+
+async function saveMember(e) {
+  e.preventDefault();
+  const mode = document.getElementById('memberMode').value;
+  const editId = document.getElementById('editMemberId').value;
+
+  const aadhaar = document.getElementById('aadhaarInput').value.trim();
+  const riceCard = document.getElementById('riceCardInput').value.trim();
+
+  // Duplicate check
+  const dupAadhaar = aadhaar && state.members.some((m) => m.aadhaar === aadhaar && m.id !== editId);
+  const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId);
+  if (dupAadhaar) showToast('Warning: Duplicate Aadhaar Number detected!', 'warning');
+  if (dupRice) showToast('Warning: Duplicate Rice Card Number detected!', 'warning');
+
+  let villageId, familyId;
+  const addFamBtn = document.getElementById('modalAddFamMemberBtn');
+  if (addFamBtn) addFamBtn.classList.add('hidden');
+
+  if (mode === 'new_family') {
+    villageId = document.getElementById('modalVillageSelect').value;
+    const village = state.villages.find((v) => v.id === villageId);
+    const existingFamilies = new Set(
+      state.members.filter((m) => m.villageId === villageId).map((m) => m.familyId)
+    );
+    familyId = `${village.code}-F${String(existingFamilies.size + 1).padStart(3, '0')}`;
+  } else if (mode === 'add_member') {
+    const rawFamInput = document.getElementById('modalFamilySearch').value.trim();
+    familyId = rawFamInput.split(' — ')[0].trim();
+    const existing = state.members.find((m) => m.familyId === familyId);
+    if (!existing) {
+      showToast('Invalid Family ID selected', 'error');
+      return;
+    }
+    villageId = existing.villageId;
+  } else {
+    const existing = state.members.find((m) => m.id === editId);
+    villageId = existing.villageId;
+    familyId = existing.familyId;
+  }
+
+  const customFields = {};
+  document.querySelectorAll('.custom-field-input').forEach((inp) => {
+    customFields[inp.getAttribute('data-col-id')] = inp.value.trim();
+  });
+
+  const memberData = {
+    id: editId || generateId('mem'),
+    villageId,
+    familyId,
+    nameEn: document.getElementById('nameEnInput').value.trim(),
+    nameTe: document.getElementById('nameTeInput').value.trim(),
+    relation: document.getElementById('relationInput').value,
+    gender: document.getElementById('genderInput').value,
+    dob: document.getElementById('dobInput').value,
+    caste: document.getElementById('casteInput').value,
+    subcaste: document.getElementById('subcasteInput').value.trim(),
+    riceCard,
+    aadhaar,
+    jobCard: document.getElementById('jobCardInput').value.trim(),
+    bankAcc: document.getElementById('bankAccInput').value.trim(),
+    ifsc: document.getElementById('ifscInput').value.trim().toUpperCase(),
+    mobile: document.getElementById('mobileInput').value.trim(),
+    education: document.getElementById('educationInput').value.trim(),
+    remarks: document.getElementById('remarksInput').value.trim(),
+    customFields,
+    createdAt: editId
+      ? (state.members.find((m) => m.id === editId)?.createdAt || Date.now())
+      : Date.now()
+  };
+
+  await dbHelper.put('members', memberData);
+  if (editId) {
+    const idx = state.members.findIndex((m) => m.id === editId);
+    state.members[idx] = memberData;
+    showToast('Member updated successfully');
+  } else {
+    state.members.push(memberData);
+    showToast(`Saved under ${familyId}`);
+  }
+
+  closeModal('memberModal');
+  renderAll();
+}
+
+// ==================== A4 CENTER-FIT BILINGUAL PDF PRINT ====================
+window.printFamily = function (familyId) {
+  const familyMembers = state.members
+    .filter((m) => m.familyId === familyId)
+    .sort((a, b) => (a.relation === 'Head' ? -1 : b.relation === 'Head' ? 1 : 0));
+  if (familyMembers.length === 0) return;
+  const title = `${t('familyReport', state.lang)} - ${familyId}`;
+  triggerA4Print(familyMembers, title);
+};
+
+function triggerA4Print(members, title) {
+  const lang = state.lang;
+  const totalCols = 17 + state.customColumns.length;
+  const fontSizePt = totalCols > 17 ? 4.4 : 4.8;
+
+  // Inject dynamic @page portrait orientation and single-line auto-adjusted font size
+  let styleEl = document.getElementById('dynamicPrintStyle');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'dynamicPrintStyle';
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = `@page { size: A4 portrait; margin: 5mm; }
+    .print-table { font-size: ${fontSizePt}pt !important; width: 100%; table-layout: auto; }
+    .print-table th, .print-table td { padding: 2px 2.5px !important; white-space: nowrap !important; }`;
+
+  const todayStr = new Date().toLocaleDateString(lang === 'te' ? 'te-IN' : 'en-IN');
+
+  let male = 0, female = 0, children = 0;
+  members.forEach((m) => {
+    if (m.gender === 'Male') male++;
+    else if (m.gender === 'Female') female++;
+    const age = calculateAge(m.dob);
+    if (age !== '' && age < 18) children++;
+  });
+
+  const vObj = state.villages.find((v) => v.id === (state.selectedVillageId !== 'ALL' ? state.selectedVillageId : (members[0] && members[0].villageId)));
+  const locationLine = vObj && (vObj.panchayat || vObj.mandal || vObj.district)
+    ? `<div style="font-size:8pt; margin-bottom:3px;">Panchayat: <strong>${vObj.panchayat || '-'}</strong> | Mandal: <strong>${vObj.mandal || '-'}</strong> | District: <strong>${vObj.district || '-'}</strong></div>`
+    : '';
+
+  let html = `<div class="print-container">
+    <div class="print-header">
+      <h1>${title}</h1>
+      ${locationLine}
+      <div class="print-meta">
+        <span>${t('totalPopulation', lang)}: <strong>${members.length}</strong> | ${t('maleCount', lang)}: <strong>${male}</strong> | ${t('femaleCount', lang)}: <strong>${female}</strong> | ${t('childrenCount', lang)}: <strong>${children}</strong></span>
+        <span>${t('generatedOn', lang)}: ${todayStr}</span>
+      </div>
+    </div>
+    <table class="print-table">
+      <thead>
+        <tr>
+          <th>${t('sno', lang)}</th>
+          <th>Fam S.No</th>
+          <th>${t('familyId', lang)}</th>
+          <th>${t('name', lang)}</th>
+          <th>${t('gender', lang)}</th>
+          <th>${t('relation', lang).replace(' *', '')}</th>
+          <th>${t('dob', lang).replace(' *', '')}</th>
+          <th>${t('age', lang).replace(' (Auto)', '').replace(' (ఆటో)', '')}</th>
+          <th>${t('caste', lang)}</th>
+          <th>${t('riceCard', lang)}</th>
+          <th>${t('aadhaar', lang)}</th>
+          <th>${t('jobCard', lang)}</th>
+          <th>${t('bankAcc', lang)}</th>
+          <th>${t('ifsc', lang)}</th>
+          <th>${t('mobile', lang)}</th>
+          <th>${t('education', lang)}</th>`;
+
+  state.customColumns.forEach((col) => {
+    const colLabel = lang === 'te' && col.nameTe ? col.nameTe : col.nameEn;
+    html += `<th>${colLabel}</th>`;
+  });
+
+  html += `<th>${t('remarks', lang)}</th>
+        </tr></thead><tbody>`;
+
+  let lastFam = null;
+  let lastVillageId = null;
+  let famSno = 0;
+  const totalTableCols = 17 + state.customColumns.length;
+  const printMembers = state.selectedVillageId === 'ALL'
+    ? [...members].sort((a, b) => {
+        if (a.villageId !== b.villageId) return (a.villageId || '').localeCompare(b.villageId || '');
+        if (a.familyId !== b.familyId) return a.familyId.localeCompare(b.familyId, undefined, { numeric: true });
+        if (a.relation === 'Head' && b.relation !== 'Head') return -1;
+        if (b.relation === 'Head' && a.relation !== 'Head') return 1;
+        return (a.createdAt || 0) - (b.createdAt || 0);
+      })
+    : members;
+
+  printMembers.forEach((m, i) => {
+    if (state.selectedVillageId === 'ALL' && m.villageId !== lastVillageId) {
+      const v = state.villages.find((vil) => vil.id === m.villageId);
+      const vLabel = v ? `${v.name} (${v.code})` : 'Village';
+      html += `<tr class="print-village-row"><td colspan="${totalTableCols}" style="text-align:left !important; font-weight:700; background:#e5e7eb !important; border:0.5px solid #333 !important; padding:4px 6px !important;">🏡 ${vLabel}</td></tr>`;
+      lastVillageId = m.villageId;
+      lastFam = null;
+    }
+    const isNew = m.familyId !== lastFam;
+    famSno = isNew ? 1 : famSno + 1;
+    if (isNew && lastFam !== null) {
+      html += `<tr class="print-family-gap"><td colspan="${totalTableCols}" style="height:6px; border:none; padding:0;"></td></tr>`;
+    }
+    lastFam = m.familyId;
+    const displayName = lang === 'te' ? (m.nameTe || m.nameEn) : m.nameEn;
+    const age = calculateAge(m.dob);
+
+    html += `<tr class="${isNew ? 'print-family-row' : ''}">
+      <td>${i + 1}</td>
+      <td>${famSno}</td>
+      <td>${m.familyId}</td>
+      <td>${displayName}</td>
+      <td>${m.gender || '-'}</td>
+      <td>${m.relation}</td>
+      <td>${formatDOB(m.dob)}</td>
+      <td>${age !== '' ? age : '-'}</td>
+      <td>${m.caste ? (m.subcaste ? `${m.caste} (${m.subcaste})` : m.caste) : (m.subcaste || '-')}</td>
+      <td>${maskNumber(m.riceCard)}</td>
+      <td>${formatAadhaar(m.aadhaar)}</td>
+      <td>${maskNumber(m.jobCard)}</td>
+      <td>${maskNumber(m.bankAcc)}</td>
+      <td>${m.ifsc || '-'}</td>
+      <td>${maskNumber(m.mobile)}</td>
+      <td>${m.education || '-'}</td>`;
+
+    state.customColumns.forEach((col) => {
+      html += `<td>${(m.customFields && m.customFields[col.id]) || '-'}</td>`;
+    });
+    html += `<td>${m.remarks || '-'}</td></tr>`;
+  });
+
+  html += `</tbody></table></div>`;
+  document.getElementById('printArea').innerHTML = html;
+
+  setTimeout(() => {
+    window.print();
+  }, 150);
+}
+
+// ==================== EXPORT / IMPORT ====================
+function exportToCSV() {
+  const members = getFilteredMembers();
+  if (members.length === 0) {
+    showToast('No data to export', 'warning');
+    return;
+  }
+
+  const headers = [
+    'S.No', 'Family ID', 'Name (English)', 'Name (Telugu)', 'Gender', 'Relation',
+    'DOB', 'Age', 'Caste', 'Subcaste', 'Rice Card', 'Aadhaar', 'JOB Card', 'Bank Account',
+    'IFSC', 'Mobile', 'Education',
+    ...state.customColumns.map((c) => c.nameEn),
+    'Remarks'
+  ];
+
+  const rows = members.map((m, i) => [
+    i + 1, m.familyId, m.nameEn, m.nameTe, m.gender || '', m.relation,
+    m.dob, calculateAge(m.dob), m.caste || '', m.subcaste || '', m.riceCard, m.aadhaar, m.jobCard,
+    m.bankAcc, m.ifsc, m.mobile, m.education,
+    ...state.customColumns.map((c) => (m.customFields && m.customFields[c.id]) || ''),
+    m.remarks
+  ]);
+
+  const csvContent = '\uFEFF' + [headers, ...rows]
+    .map((r) => r.map((v) => `"${String(v || '').replace(/"/g, '""')}"`).join(','))
+    .join('\n');
+
+  downloadFile(csvContent, `village_data_${Date.now()}.csv`, 'text/csv;charset=utf-8;');
+  showToast('CSV exported');
+}
+
+async function exportToJSON() {
+  const backup = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    villages: state.villages,
+    members: state.members,
+    customColumns: state.customColumns
+  };
+  const encrypted = await encryptPayload(JSON.stringify(backup), state.adminPin);
+  downloadFile(encrypted, `village_backup_${Date.now()}.vlr`, 'application/octet-stream');
+  showToast('Encrypted Backup (.vlr) downloaded');
+}
+
+async function importFromJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.vlr')) {
+    showToast('Only .vlr backup files are accepted!', 'error');
+    e.target.value = '';
+    return;
+  }
+  try {
+    const rawText = await file.text();
+    const decryptedText = await decryptPayload(rawText, state.adminPin);
+    const data = JSON.parse(decryptedText);
+    if (!Array.isArray(data.villages) || !Array.isArray(data.members)) {
+      throw new Error('Invalid .vlr backup format');
+    }
+    for (const v of data.villages) await dbHelper.put('villages', v);
+    for (const m of data.members) await dbHelper.put('members', m);
+    if (Array.isArray(data.customColumns)) {
+      for (const c of data.customColumns) await dbHelper.put('customColumns', c);
+    }
+    await loadAllData();
+    closeModal('settingsModal');
+    renderAll();
+    showToast('All data decrypted & restored from .vlr backup');
+  } catch (err) {
+    showToast('Failed to restore .vlr: ' + (err.message || 'Wrong PIN or corrupted file'), 'error');
+  }
+  e.target.value = '';
+}
+
+function normalizeDob(rawDob) {
+  if (!rawDob) return '';
+  const cleaned = rawDob.trim().replace(/[/.]/g, '-');
+  const parts = cleaned.split('-');
+  if (parts.length !== 3) return '';
+  return parts[0].length === 4 ? cleaned : `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+}
+
+function parseRecordsFromText(text, instructions = '') {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const relations = ['Head', 'Wife', 'Husband', 'Son', 'Daughter', 'Father', 'Mother', 'Other'];
+  const defaultRel = relations.find((r) => new RegExp(`relation\\s*(is|:|=)\\s*${r}`, 'i').test(instructions)) || 'Head';
+
+  // Deeply parse user instructions (skip rows, custom separator, column positions)
+  const skipMatch = instructions.match(/skip\s+(?:first\s+)?(\d+)\s*(?:rows?|lines?)/i);
+  const skipCount = skipMatch ? parseInt(skipMatch[1], 10) : 0;
+  const ignoreWords = [];
+  const ignoreMatch = instructions.match(/ignore\s+(?:lines?\s+(?:with|containing)\s+)?["']?([a-z0-9\s,]+)["']?/i);
+  if (ignoreMatch && !/header/i.test(ignoreMatch[1])) {
+    ignoreMatch[1].split(',').forEach((w) => {
+      if (w.trim()) ignoreWords.push(w.trim().toLowerCase());
+    });
+  }
+
+  const filteredLines = lines.slice(skipCount).filter((l) =>
+    !ignoreWords.some((w) => l.toLowerCase().includes(w))
+  );
+
+  // Check if user specified explicit column positions in instructions (e.g. "col 1 is name, col 2 is mobile")
+  const colPosMap = {};
+  const posRegex = /(?:col(?:umn)?\s*(\d+)|first|second|third|fourth|fifth|sixth)\s*(?:is|=|:)?\s*(name|telugu|relation|dob|birth|rice|aadhaar|job|bank|ifsc|mobile|phone|education|remarks)/gi;
+  let mPos;
+  const wordToNum = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 };
+  while ((mPos = posRegex.exec(instructions)) !== null) {
+    const colNum = mPos[1] ? parseInt(mPos[1], 10) : wordToNum[mPos[0].split(/\s+/)[0].toLowerCase()];
+    const field = mPos[2].toLowerCase();
+    if (colNum >= 1) colPosMap[field] = colNum - 1;
+  }
+
+  // 1. Check if first few lines contain a structured table header
+  const headerIdx = lines.findIndex((l) =>
+    /name/i.test(l) && (/aadhaar|mobile|dob|rice|relation|bank|ifsc/i.test(l))
+  );
+
+  if (headerIdx !== -1 && (lines[headerIdx].includes(',') || lines[headerIdx].includes('\t') || /\s{2,}/.test(lines[headerIdx]))) {
+    const sep = lines[headerIdx].includes(',') ? ',' : (lines[headerIdx].includes('\t') ? '\t' : /\s{2,}/);
+    const headers = lines[headerIdx].split(sep).map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+
+    const findCol = (patterns, posKey) => {
+      if (colPosMap[posKey] !== undefined) return colPosMap[posKey];
+      return headers.findIndex((h) => patterns.some((p) => p.test(h)));
+    };
+    const idxMap = {
+      nameEn: findCol([/^name$/, /name.*en/, /candidate/, /member/], 'name'),
+      nameTe: findCol([/telugu/, /పేరు/, /name.*te/], 'telugu'),
+      relation: findCol([/rel/], 'relation'),
+      dob: findCol([/dob/, /birth/], 'dob'),
+      riceCard: findCol([/rice/, /ration/], 'rice'),
+      aadhaar: findCol([/aadhaar/, /uid/], 'aadhaar'),
+      jobCard: findCol([/job/, /mgnregs/], 'job'),
+      bankAcc: findCol([/bank/, /account/, /acc/], 'bank'),
+      ifsc: findCol([/ifsc/], 'ifsc'),
+      mobile: findCol([/mobile/, /phone/, /contact/], 'mobile'),
+      education: findCol([/edu/, /qual/], 'education'),
+      remarks: findCol([/remark/, /note/], 'remarks')
+    };
+
+    const records = [];
+    for (let i = headerIdx + 1; i < lines.length; i++) {
+      const cols = lines[i].split(sep).map((c) => c.replace(/^"|"$/g, '').trim());
+      if (cols.length < 2) continue;
+
+      const getVal = (idx) => (idx >= 0 && cols[idx] ? cols[idx] : '');
+      const rawLine = lines[i];
+
+      const aadhaar = getVal(idxMap.aadhaar).replace(/\D/g, '') || (rawLine.match(/\b\d{12}\b/) || [''])[0];
+      const mobile = getVal(idxMap.mobile).replace(/\D/g, '') || (rawLine.match(/\b[6-9]\d{9}\b/) || [''])[0];
+      const ifsc = (getVal(idxMap.ifsc) || (rawLine.match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/i) || [''])[0]).toUpperCase();
+      const dobRaw = getVal(idxMap.dob) || (rawLine.match(/\b(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}[-/]\d{2}[-/]\d{2})\b/) || [''])[0];
+      const relRaw = getVal(idxMap.relation);
+      const relation = relations.find((r) => new RegExp(`^${r}$`, 'i').test(relRaw)) ||
+        relations.find((r) => new RegExp(`\\b${r}\\b`, 'i').test(rawLine)) || 'Head';
+
+      const cleanNameCandidate = (str) => str.replace(/^\d+[\s.):-]*/, '').trim();
+      const rawNameCol = cleanNameCandidate(getVal(idxMap.nameEn));
+      const nameEn = (rawNameCol && !/^(head|wife|husband|son|daughter|father|mother|other)$/i.test(rawNameCol))
+        ? rawNameCol
+        : (cols.map(cleanNameCandidate).find((c) => /^[A-Za-z][A-Za-z\s.'-]{2,45}$/.test(c) && !relations.some((r) => r.toLowerCase() === c.toLowerCase()) && !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(c)) || `Member ${records.length + 1}`);
+
+      records.push({
+        nameEn,
+        nameTe: getVal(idxMap.nameTe),
+        relation,
+        dob: normalizeDob(dobRaw),
+        riceCard: getVal(idxMap.riceCard),
+        aadhaar,
+        jobCard: getVal(idxMap.jobCard),
+        bankAcc: getVal(idxMap.bankAcc),
+        ifsc,
+        mobile,
+        education: getVal(idxMap.education),
+        remarks: getVal(idxMap.remarks)
+      });
+    }
+    if (records.length > 0) return records;
+  }
+
+  // 2. Fallback: Deep Key-Value & Unstructured Line Parser (PDF/DOC/Text)
+  const records = [];
+  let current = {};
+  const flushCurrent = () => {
+    if (current.nameEn || current.aadhaar || current.mobile) {
+      if (!current.nameEn) current.nameEn = `Member ${records.length + 1}`;
+      if (!current.relation) current.relation = 'Head';
+      records.push(current);
+      current = {};
+    }
+  };
+
+  lines.forEach((line) => {
+    const kv = line.match(/^([A-Za-z\s/().]+)[:\-]\s*(.+)$/);
+    if (kv) {
+      const key = kv[1].toLowerCase();
+      const val = kv[2].trim();
+      if (/name/.test(key) && !/telugu/.test(key)) {
+        if (current.nameEn) flushCurrent();
+        current.nameEn = val;
+      } else if (/telugu|పేరు/.test(key)) current.nameTe = val;
+      else if (/rel/.test(key)) current.relation = relations.find((r) => new RegExp(r, 'i').test(val)) || 'Other';
+      else if (/dob|birth/.test(key)) current.dob = normalizeDob(val);
+      else if (/rice|ration/.test(key)) current.riceCard = val;
+      else if (/aadhaar|uid/.test(key)) current.aadhaar = val.replace(/\D/g, '');
+      else if (/job|mgnregs/.test(key)) current.jobCard = val;
+      else if (/bank|acc/.test(key)) current.bankAcc = val;
+      else if (/ifsc/.test(key)) current.ifsc = val.toUpperCase();
+      else if (/mobile|phone/.test(key)) current.mobile = val.replace(/\D/g, '');
+      else if (/edu/.test(key)) current.education = val;
+      else if (/remark|note/.test(key)) current.remarks = val;
+    } else {
+      const aadhaarMatch = line.match(/\b\d{12}\b/);
+      const mobileMatch = line.match(/\b[6-9]\d{9}\b/);
+      const ifscMatch = line.match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/i);
+      const dobMatch = line.match(/\b(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}[-/]\d{2}[-/]\d{2})\b/);
+      const riceMatch = line.match(/\b[A-Z]{2,4}\d{6,12}\b/i);
+      const foundRel = relations.find((r) => new RegExp(`\\b${r}\\b`, 'i').test(line));
+
+      if (aadhaarMatch || mobileMatch || ifscMatch || dobMatch) {
+        const cleanParts = line.split(/\s{2,}|\t|,/).map((p) => p.replace(/^\d+[\s.):-]*/, '').trim());
+        const detectedName = cleanParts.find((c) =>
+          /^[A-Za-z][A-Za-z\s.'-]{2,45}$/.test(c) &&
+          !relations.some((r) => r.toLowerCase() === c.toLowerCase()) &&
+          !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(c) &&
+          !/^[A-Z]{2,4}\d{6,12}$/i.test(c)
+        ) || `Member ${records.length + 1}`;
+        const detectedTe = (line.match(/[\u0C00-\u0C7F][\u0C00-\u0C7F\s]{1,40}/) || [''])[0].trim();
+
+        records.push({
+          nameEn: detectedName,
+          nameTe: detectedTe,
+          relation: foundRel || defaultRel,
+          dob: dobMatch ? normalizeDob(dobMatch[1]) : '',
+          aadhaar: aadhaarMatch ? aadhaarMatch[0] : '',
+          mobile: mobileMatch ? mobileMatch[0] : '',
+          ifsc: ifscMatch ? ifscMatch[0].toUpperCase() : '',
+          riceCard: riceMatch ? riceMatch[0].toUpperCase() : ''
+        });
+      }
+    }
+  });
+  flushCurrent();
+
+  return records;
+}
+
+function downloadFile(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

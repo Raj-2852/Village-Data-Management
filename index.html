@@ -1,0 +1,815 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Village Household Data Management</title>
+  <link rel="manifest" href="manifest.json" />
+  <!-- Google Fonts: Inter + Noto Sans Telugu for crisp bilingual UI & PDF -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Mandali&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- App Startup 4-Digit PIN Lock Screen (Blurred Background) -->
+  <div id="appLockOverlay" class="modal" style="z-index: 9999;">
+    <div class="modal-backdrop" style="backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); background: rgba(0, 0, 0, 0.55);"></div>
+    <div class="modal-content modal-md" style="max-width: 680px; padding: 1.5rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; align-items: stretch;">
+        <!-- Admin Login Box -->
+        <div style="text-align: center; padding: 1.25rem; border-radius: 14px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); display: flex; flex-direction: column; justify-content: center;">
+          <div style="font-size: 2rem; margin-bottom: 0.35rem;">🔐</div>
+          <h2 style="margin-bottom: 0.4rem; color: var(--accent-emerald); font-size: 1.15rem;">Admin Login</h2>
+          <p class="text-sm text-muted" style="margin-bottom: 0.9rem;">Enter 4-Digit PIN to Continue</p>
+          <input type="password" id="appLockPinInput" class="form-input" maxlength="4" inputmode="numeric" autofocus placeholder="••••" style="text-align: center; font-size: 1.4rem; letter-spacing: 0.5rem;" />
+        </div>
+
+        <!-- Village Operators Box -->
+        <div style="text-align: center; padding: 1.25rem; border-radius: 14px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.35); display: flex; flex-direction: column; justify-content: center; gap: 0.65rem;">
+          <div style="font-size: 2rem;">👥</div>
+          <h2 style="color: var(--accent-blue); font-size: 1.15rem;">Village Operators</h2>
+          <p class="text-sm text-muted" style="margin-bottom: 0.25rem;">Login or Register Operator</p>
+          <button type="button" id="openVillageOpLoginBtn" class="btn btn-primary" style="width: 100%; box-shadow: 0 2px 8px rgba(59,130,246,0.3);">👤 Village Operator Login</button>
+          <button type="button" id="openAddVillageOpBtn" class="btn btn-secondary" style="width: 100%; box-shadow: 0 2px 8px rgba(139,92,246,0.3);">➕ Add Village Operator</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Village Operator Modal (Login / Create) -->
+  <div id="villageOpModal" class="modal hidden" style="z-index: 10000;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2 id="villageOpModalTitle">Village Operator Login</h2>
+        <button class="modal-close" data-close="villageOpModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="villageOpLoginForm">
+          <div class="form-group">
+            <label>Select Village *</label>
+            <select id="voLoginVillageSelect" class="form-select" required></select>
+          </div>
+          <div class="form-group">
+            <label>Village Operator ID *</label>
+            <input type="text" id="voLoginIdInput" class="form-input" required placeholder="e.g., VO-VLG01" />
+          </div>
+          <div class="form-group">
+            <label>Password *</label>
+            <input type="password" id="voLoginPassInput" class="form-input" required placeholder="Enter Password" />
+          </div>
+          <p class="text-sm text-muted" style="margin-bottom: 0.5rem; color: var(--accent-warning);">⚠️ If you forget your password, please contact Admin!</p>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" data-close="villageOpModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Login</button>
+          </div>
+        </form>
+
+        <form id="villageOpCreateForm" class="hidden">
+          <div class="form-group">
+            <label>Main Operator PIN *</label>
+            <input type="password" id="voMainPinInput" class="form-input" maxlength="4" required placeholder="Enter Main PIN" />
+          </div>
+          <div class="form-group">
+            <label>Select Village *</label>
+            <select id="voVillageSelect" class="form-select" required></select>
+          </div>
+          <div class="form-group">
+            <label>Auto Village Operator ID *</label>
+            <input type="text" id="voCreateIdInput" class="form-input" required readonly />
+          </div>
+          <div class="form-group">
+            <label>Set Password *</label>
+            <input type="password" id="voCreatePassInput" class="form-input" minlength="4" required placeholder="Min 4 chars" />
+          </div>
+          <div class="form-group">
+            <label>Confirm Password *</label>
+            <input type="password" id="voCreateConfirmPassInput" class="form-input" minlength="4" required placeholder="Re-enter Password" />
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" data-close="villageOpModal">Cancel</button>
+            <button type="submit" class="btn btn-emerald">Create Village Operator</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar no-print">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-icon">🏘️</span>
+        <div>
+          <h1 class="brand-title" data-i18n="appTitle">Village Data</h1>
+          <span class="brand-subtitle" data-i18n="appSubtitle">Household Management</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <!-- Language Toggle -->
+      <button id="langToggleBtn" class="btn btn-pill btn-outline" title="Switch Language">
+        <span id="langLabel">తెలుగు</span>
+      </button>
+
+      <!-- Theme Toggle (Light / AMOLED Dark) -->
+      <button id="themeToggleBtn" class="btn btn-icon btn-outline" title="Toggle Theme">
+        <span id="themeIcon">🌙</span>
+      </button>
+
+      <!-- Admin Lock / Unlock -->
+      <button id="adminLockBtn" class="btn btn-pill btn-lock-locked">
+        <span id="adminLockIcon">🔒</span>
+        <span id="adminLockText" data-i18n="viewOnly">View Only</span>
+      </button>
+
+      <!-- Logout Button (Main & Village Operators) -->
+      <button id="logoutBtn" class="btn btn-pill btn-outline hidden" title="Logout">
+        🚪 Logout
+      </button>
+
+      <!-- Village Operators Management (Main Admin Only) -->
+      <button id="manageOpsBtn" class="btn btn-outline btn-sm admin-only hidden" title="Village Operators">
+        👥 Operators
+      </button>
+
+      <!-- Settings -->
+      <button id="settingsBtn" class="btn btn-icon btn-outline" title="Settings">
+        ⚙️
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="container no-print">
+    <!-- Summary Cards -->
+    <section class="summary-grid">
+      <div class="summary-card">
+        <div class="summary-icon bg-emerald">🏡</div>
+        <div class="summary-info">
+          <span class="summary-label" data-i18n="totalVillages">Total Villages</span>
+          <strong class="summary-value" id="statVillages">0</strong>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon bg-blue">👨‍👩‍👧‍👦</div>
+        <div class="summary-info">
+          <span class="summary-label" data-i18n="totalFamilies">Total Families</span>
+          <strong class="summary-value" id="statFamilies">0</strong>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon bg-purple">👥</div>
+        <div class="summary-info">
+          <span class="summary-label" data-i18n="totalMembers">Total Members</span>
+          <strong class="summary-value" id="statMembers">0</strong>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon bg-emerald">🌐</div>
+        <div class="summary-info">
+          <span class="summary-label" data-i18n="totalPopulation">Total Population</span>
+          <strong class="summary-value" id="statPopulation">0</strong>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon bg-blue">👨</div>
+        <div class="summary-info">
+          <span class="summary-label" data-i18n="maleCount">Male</span>
+          <strong class="summary-value" id="statMale">0</strong>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon bg-purple">👩</div>
+        <div class="summary-info">
+          <span class="summary-label" data-i18n="femaleCount">Female</span>
+          <strong class="summary-value" id="statFemale">0</strong>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon bg-emerald">🧒</div>
+        <div class="summary-info">
+          <span class="summary-label" data-i18n="childrenCount">Children (&lt;18)</span>
+          <strong class="summary-value" id="statChildren">0</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Village Selector & Action Toolbar -->
+    <section class="toolbar-card">
+      <div class="toolbar-row">
+        <div class="village-selector-group">
+          <label for="villageSelect" class="sr-only" data-i18n="selectVillage">Select Village</label>
+          <select id="villageSelect" class="form-select village-select">
+            <option value="ALL" data-i18n="allVillages">All Villages</option>
+          </select>
+          <button id="addVillageBtn" class="btn btn-outline btn-sm admin-only" title="Add Village">
+            + <span data-i18n="village">Village</span>
+          </button>
+          <button id="editVillageBtn" class="btn btn-outline btn-sm admin-only" title="Edit Village Details">
+            ✏️
+          </button>
+          <button id="deleteVillageBtn" class="btn btn-danger btn-sm admin-only" title="Remove Village">
+            🗑️
+          </button>
+        </div>
+
+        <div class="search-group">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="globalSearch" class="form-input search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search Name, Family ID, Rice Card, Mobile..." />
+          <button id="clearSearchBtn" class="btn-clear hidden" title="Clear">✕</button>
+        </div>
+      </div>
+
+      <div class="toolbar-row toolbar-actions">
+        <div class="action-buttons-left">
+          <button id="addFamilyBtn" class="btn btn-primary admin-only">
+            + <span data-i18n="addNewFamily">Add New Family</span>
+          </button>
+          <button id="addColumnBtn" class="btn btn-outline admin-only">
+            + <span data-i18n="addColumn">Add Column</span>
+          </button>
+          <button id="aiAutoFillBtn" class="btn btn-outline admin-only" title="AI Auto-Detect & Fill from File">
+            🤖 AI Auto-Fill
+          </button>
+        </div>
+
+        <div class="action-buttons-right">
+          <!-- Aadhaar Mask Toggle -->
+          <button id="maskAadhaarBtn" class="btn btn-outline btn-sm" title="Toggle Aadhaar Masking">
+            👁️ <span id="maskAadhaarText" data-i18n="maskAadhaar">Unmask Details</span>
+          </button>
+
+          <!-- View Mode Toggle (Table / Cards) -->
+          <div class="view-toggle">
+            <button id="viewTableBtn" class="btn btn-sm active" data-i18n="tableView">Table</button>
+            <button id="viewCardBtn" class="btn btn-sm" data-i18n="cardView">Cards</button>
+          </div>
+
+          <!-- Print / Save PDF -->
+          <button id="printVillageBtn" class="btn btn-emerald btn-sm">
+            🖨️ <span data-i18n="printPdf">Print / Save PDF</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Data Display Area -->
+    <section id="dataSection" class="data-section">
+      <!-- Empty State -->
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">📋</div>
+        <h3 data-i18n="noDataTitle">No Household Records Found</h3>
+        <p data-i18n="noDataDesc">Create a village and add a family, or adjust your search filter.</p>
+      </div>
+
+      <!-- Table View -->
+      <div id="tableViewContainer" class="table-wrapper">
+        <table class="data-table" id="householdTable">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Card View (Mobile-friendly) -->
+      <div id="cardViewContainer" class="card-grid hidden"></div>
+    </section>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Village Modal -->
+  <div id="villageModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2 id="villageModalTitle" data-i18n="createVillage">Create New Village</h2>
+        <button class="modal-close" data-close="villageModal">✕</button>
+      </div>
+      <form id="villageForm" class="modal-body">
+        <input type="hidden" id="editVillageId" />
+        <div class="form-group">
+          <label data-i18n="villageName">Village Name *</label>
+          <input type="text" id="villageNameInput" class="form-input" required placeholder="e.g., Rampuram" />
+        </div>
+        <div class="form-group">
+          <label>District (Andhra Pradesh) *</label>
+          <select id="villageDistrictInput" class="form-select" required>
+            <option value="">Select District</option>
+            <option value="Alluri Sitharama Raju">Alluri Sitharama Raju</option>
+            <option value="Anakapalli">Anakapalli</option>
+            <option value="Ananthapuramu">Ananthapuramu</option>
+            <option value="Annamayya">Annamayya</option>
+            <option value="Bapatla">Bapatla</option>
+            <option value="Chittoor">Chittoor</option>
+            <option value="Dr. B.R. Ambedkar Konaseema">Dr. B.R. Ambedkar Konaseema</option>
+            <option value="East Godavari">East Godavari</option>
+            <option value="Eluru">Eluru</option>
+            <option value="Guntur">Guntur</option>
+            <option value="Kakinada">Kakinada</option>
+            <option value="Krishna">Krishna</option>
+            <option value="Kurnool">Kurnool</option>
+            <option value="Nandyal">Nandyal</option>
+            <option value="NTR">NTR</option>
+            <option value="Palnadu">Palnadu</option>
+            <option value="Parvathipuram Manyam">Parvathipuram Manyam</option>
+            <option value="Prakasam">Prakasam</option>
+            <option value="Sri Potti Sriramulu Nellore">Sri Potti Sriramulu Nellore</option>
+            <option value="Sri Sathya Sai">Sri Sathya Sai</option>
+            <option value="Srikakulam">Srikakulam</option>
+            <option value="Tirupati">Tirupati</option>
+            <option value="Visakhapatnam">Visakhapatnam</option>
+            <option value="Vizianagaram">Vizianagaram</option>
+            <option value="West Godavari">West Godavari</option>
+            <option value="YSR Kadapa">YSR Kadapa</option>
+          </select>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Mandal *</label>
+            <select id="villageMandalInput" class="form-select" required>
+              <option value="">Select Mandal</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Panchayat *</label>
+            <div style="display:flex; gap:0.35rem; align-items:center;">
+              <select id="villagePanchayatInput" class="form-select" required>
+                <option value="">Select Panchayat</option>
+              </select>
+              <label id="importPanchayatLabel" class="btn btn-outline btn-sm" style="cursor:pointer; white-space:nowrap;" title="Import Panchayats (.txt/.csv)">
+                📂
+                <input type="file" id="importPanchayatFile" accept=".txt,.csv" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label data-i18n="villageCode">Village Code (Optional)</label>
+          <input type="text" id="villageCodeInput" class="form-input" maxlength="8" placeholder="Auto (e.g., VLG01)" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="villageModal" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Family / Member Modal -->
+  <div id="memberModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h2 id="memberModalTitle" data-i18n="addNewFamily">Add New Family</h2>
+        <button class="modal-close" data-close="memberModal">✕</button>
+      </div>
+      <form id="memberForm" class="modal-body">
+        <input type="hidden" id="editMemberId" />
+        <input type="hidden" id="memberMode" value="new_family" />
+
+        <!-- Village / Family ID Selection -->
+        <div class="form-grid-2">
+          <div class="form-group" id="modalVillageGroup">
+            <label data-i18n="village">Village *</label>
+            <select id="modalVillageSelect" class="form-select" required></select>
+          </div>
+          <div class="form-group" id="modalFamilyGroup" class="hidden">
+            <label data-i18n="selectFamilyId">Select Family ID *</label>
+            <input type="text" id="modalFamilySearch" class="form-input" list="familyIdList" placeholder="Search Family ID or Head Name..." />
+            <datalist id="familyIdList"></datalist>
+          </div>
+        </div>
+
+        <!-- Bilingual Name (Mandatory) -->
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Name (English) *</label>
+            <input type="text" id="nameEnInput" class="form-input" required placeholder="e.g., Ravi Kumar" />
+          </div>
+          <div class="form-group">
+            <label>పేరు (Telugu) *</label>
+            <input type="text" id="nameTeInput" class="form-input telugu-input" required placeholder="ఉదా: రవి కుమార్" />
+          </div>
+        </div>
+
+        <!-- Relation, Gender, DOB, Age -->
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label data-i18n="relation">Relation *</label>
+            <select id="relationInput" class="form-select" required>
+              <option value="Head">Head</option>
+              <option value="Wife">Wife</option>
+              <option value="Husband">Husband</option>
+              <option value="Son">Son</option>
+              <option value="Daughter">Daughter</option>
+              <option value="Father">Father</option>
+              <option value="Mother">Mother</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label data-i18n="gender">Gender *</label>
+            <select id="genderInput" class="form-select" required>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label data-i18n="dob">Date of Birth *</label>
+            <input type="date" id="dobInput" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label data-i18n="age">Age (Auto)</label>
+            <input type="text" id="ageInput" class="form-input" readonly placeholder="0" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label data-i18n="caste">Caste</label>
+            <select id="casteInput" class="form-select">
+              <option value="">Select Caste</option>
+              <option value="OC">OC</option>
+              <option value="BC-A">BC-A</option>
+              <option value="BC-B">BC-B</option>
+              <option value="BC-C">BC-C</option>
+              <option value="BC-D">BC-D</option>
+              <option value="BC-E">BC-E</option>
+              <option value="SC">SC</option>
+              <option value="ST">ST</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label data-i18n="subcaste">Subcaste</label>
+            <input type="text" id="subcasteInput" class="form-input" placeholder="e.g., Kapu, Reddy, Mala..." />
+          </div>
+        </div>
+
+        <!-- Cards & IDs -->
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label data-i18n="riceCard">Rice Card Number</label>
+            <input type="text" id="riceCardInput" class="form-input" placeholder="e.g., WAP123456" />
+          </div>
+          <div class="form-group">
+            <label data-i18n="aadhaar">Aadhaar Number (12 digits)</label>
+            <input type="text" id="aadhaarInput" class="form-input" maxlength="12" pattern="\d{12}" placeholder="12-digit number" />
+          </div>
+          <div class="form-group">
+            <label data-i18n="jobCard">JOB Card (MGNREGS)</label>
+            <input type="text" id="jobCardInput" class="form-input" placeholder="e.g., AP-01-002-003" />
+          </div>
+        </div>
+
+        <!-- Bank & Contact -->
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label data-i18n="bankAcc">Bank Account Number</label>
+            <input type="text" id="bankAccInput" class="form-input" placeholder="Account Number" />
+          </div>
+          <div class="form-group">
+            <label data-i18n="ifsc">IFSC Code</label>
+            <input type="text" id="ifscInput" class="form-input" style="text-transform:uppercase" placeholder="e.g., SBIN0001234" />
+          </div>
+          <div class="form-group">
+            <label data-i18n="mobile">Mobile Number (10 digits)</label>
+            <input type="tel" id="mobileInput" class="form-input" maxlength="10" pattern="\d{10}" placeholder="10-digit mobile" />
+          </div>
+        </div>
+
+        <!-- Education & Remarks -->
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label data-i18n="education">Education Details</label>
+            <input type="text" id="educationInput" class="form-input" placeholder="e.g., 10th, B.Tech, Illiterate" />
+          </div>
+          <div class="form-group">
+            <label data-i18n="remarks">Remarks</label>
+            <input type="text" id="remarksInput" class="form-input" placeholder="Optional notes" />
+          </div>
+        </div>
+
+        <!-- Dynamic Custom Columns Container -->
+        <div id="customFieldsContainer" class="form-grid-2"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="modalAddFamMemberBtn" class="btn btn-secondary hidden" style="margin-right:auto;">+ Add Family Member</button>
+          <button type="button" class="btn btn-outline" data-close="memberModal" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Custom Column Modal -->
+  <div id="columnModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2 data-i18n="addCustomColumn">Add Custom Column</h2>
+        <button class="modal-close" data-close="columnModal">✕</button>
+      </div>
+      <form id="columnForm" class="modal-body">
+        <div class="form-group">
+          <label data-i18n="columnNameEn">Column Name (English) *</label>
+          <input type="text" id="colNameEnInput" class="form-input" required placeholder="e.g., Pension ID" />
+        </div>
+        <div class="form-group">
+          <label data-i18n="columnNameTe">Column Name (Telugu)</label>
+          <input type="text" id="colNameTeInput" class="form-input telugu-input" placeholder="ఉదా: పెన్షన్ ఐడి" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="columnModal" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="add">Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin PIN Modal -->
+  <div id="pinModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-xs">
+      <div class="modal-header">
+        <h2 data-i18n="unlockAdmin">Data Entry Operator Login</h2>
+        <button class="modal-close" data-close="pinModal">✕</button>
+      </div>
+      <form id="pinForm" class="modal-body">
+        <div class="form-group">
+          <label data-i18n="enterPin">Enter Operator PIN *</label>
+          <input type="password" id="pinInput" class="form-input" required autofocus placeholder="••••" />
+        </div>
+        <div style="text-align:right; margin-bottom:0.5rem;">
+          <button type="button" id="forgotPinBtn" class="btn btn-outline btn-sm" style="border:none; color:var(--accent-blue); padding:0;">Forgot PIN?</button>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="pinModal" data-i18n="cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Forgot PIN Recovery Modal -->
+  <div id="forgotPinModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2>🔑 Recover Operator PIN</h2>
+        <button class="modal-close" data-close="forgotPinModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Recovery Method</label>
+          <select id="recoveryMethodSelect" class="form-select">
+            <option value="questions">Security Questions (DOB & Favourite Book)</option>
+            <option value="otp">Reset by Registered E-MAIL</option>
+          </select>
+        </div>
+
+        <form id="recoverQuestionsForm">
+          <p class="text-sm text-muted" style="margin-bottom:0.5rem;">Answer any <strong>ONE</strong> Security Question:</p>
+          <div class="form-group">
+            <label>1. Your DOB?</label>
+            <input type="text" id="recDobInput" class="form-input" placeholder="e.g., 15-08-1995" />
+          </div>
+          <div class="form-group">
+            <label>2. Your Favourite Book?</label>
+            <input type="text" id="recBookInput" class="form-input" placeholder="Enter your favourite book" />
+          </div>
+          <div class="form-group">
+            <label>New Operator PIN *</label>
+            <input type="password" id="recNewPinQ" class="form-input" minlength="4" placeholder="Min 4 chars" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Verify & Reset PIN</button>
+        </form>
+
+        <form id="recoverOtpForm" class="hidden">
+          <p class="text-sm text-muted" style="margin-bottom:0.5rem;"><strong>Reset by Registered E-MAIL</strong></p>
+          <div style="display:flex; gap:0.5rem; margin-bottom:0.75rem;">
+            <button type="button" id="sendFreeOtpBtn" class="btn btn-outline btn-sm">📧 Send OTP</button>
+          </div>
+          <div class="form-group">
+            <label>Enter 6-Digit OTP *</label>
+            <input type="text" id="recOtpInput" class="form-input" maxlength="6" placeholder="6-digit OTP" required />
+          </div>
+          <div class="form-group">
+            <label>New Operator PIN *</label>
+            <input type="password" id="recNewPinOtp" class="form-input" minlength="4" placeholder="Min 4 chars" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Verify OTP & Reset PIN</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Village Operators Password Management Modal -->
+  <div id="manageOpsModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2>👥 Village Operators (Password Management)</h2>
+        <button class="modal-close" data-close="manageOpsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group" style="margin-bottom:0.75rem;">
+          <input type="text" id="voSearchInput" class="form-input" placeholder="🔍 Search Operator ID or Village..." />
+        </div>
+        <div id="voManageListTop" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
+      </div>
+      <div class="modal-footer" style="padding: 0.75rem 1.25rem; margin-top: 0;">
+        <button type="button" class="btn btn-outline" data-close="manageOpsModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2 data-i18n="settings">Settings & Backup</h2>
+        <button class="modal-close" data-close="settingsModal">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <!-- Export / Import -->
+        <div class="settings-section">
+          <h4 data-i18n="dataManagement">Data Export & Backup</h4>
+          <div class="settings-actions">
+            <button id="exportCsvBtn" class="btn btn-outline btn-sm">📊 <span data-i18n="exportCsv">Export Excel / CSV</span></button>
+            <button id="exportJsonBtn" class="btn btn-outline btn-sm">💾 <span>Backup (.vlr)</span></button>
+            <label class="btn btn-outline btn-sm admin-only" style="cursor:pointer;">
+              📂 <span>Restore (.vlr)</span>
+              <input type="file" id="importJsonInput" accept=".vlr" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Cloud Sync (Online) -->
+        <div class="settings-section">
+          <h4>☁️ Cloud Sync (Online Database)</h4>
+          <p class="text-muted text-sm" style="margin-bottom: 0.5rem;">Data is saved locally offline. Add your Cloud Database link below to enable online syncing.</p>
+          <div class="inline-form" style="margin-bottom: 0.5rem;">
+            <input type="url" id="cloudDbUrlInput" class="form-input" placeholder="https://your-cloud-database-link.com/api" />
+            <button type="button" id="saveCloudUrlBtn" class="btn btn-outline btn-sm" data-i18n="save">Save</button>
+          </div>
+          <button type="button" id="cloudSyncBtn" class="btn btn-primary btn-sm">🔄 Sync Now to Cloud</button>
+        </div>
+
+        <!-- Change Admin PIN -->
+        <div class="settings-section admin-only">
+          <h4 data-i18n="changePin">Change Operator PIN</h4>
+          <form id="changePinForm" class="inline-form">
+            <input type="password" id="newPinInput" class="form-input" minlength="4" placeholder="New PIN (min 4 chars)" required />
+            <button type="submit" class="btn btn-primary btn-sm" data-i18n="update">Update</button>
+          </form>
+        </div>
+
+        <!-- Security Questions Setup -->
+        <div class="settings-section admin-only">
+          <h4>🔐 Security Questions (For PIN Recovery)</h4>
+          <form id="secQuestionsForm" style="display:flex; flex-direction:column; gap:0.5rem;">
+            <input type="text" id="secDobInput" class="form-input" placeholder="Your DOB (e.g., 15-08-1995)" required />
+            <input type="text" id="secBookInput" class="form-input" placeholder="Your Favourite Book?" required />
+            <button type="submit" class="btn btn-outline btn-sm">Save Security Answers</button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-xs">
+      <div class="modal-header">
+        <h2 id="confirmTitle" data-i18n="confirmAction">Confirm Action</h2>
+        <button class="modal-close" data-close="confirmModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmMessage"></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="confirmModal" data-i18n="cancel">Cancel</button>
+          <button type="button" id="confirmOkBtn" class="btn btn-danger" data-i18n="confirm">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Family Details Sub-View Modal -->
+  <div id="familyDetailsModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="familyDetailsTitle">Family Details</h2>
+          <span id="familyDetailsSubtitle" class="text-muted text-sm"></span>
+        </div>
+        <button class="modal-close" data-close="familyDetailsModal">✕</button>
+      </div>
+      <div class="modal-body" id="familyDetailsBody" style="display:flex; flex-direction:column; gap:0.75rem;"></div>
+      <div class="modal-footer" style="padding: 0.75rem 1.25rem; margin-top: 0;">
+        <button type="button" id="familyDetailsAddMemberBtn" class="btn btn-secondary admin-only" style="margin-right:auto;">+ <span data-i18n="addFamilyMember">Add Family Member</span></button>
+        <button type="button" id="familyDetailsMaskBtn" class="btn btn-outline btn-sm">👁️ <span id="familyDetailsMaskText">Unmask Details</span></button>
+        <button type="button" class="btn btn-outline" data-close="familyDetailsModal" data-i18n="cancel">Close</button>
+        <button type="button" id="familyDetailsPrintBtn" class="btn btn-emerald">🖨️ <span data-i18n="printPdf">Print / Save PDF</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Auto-Detect & Fill Modal -->
+  <div id="aiImportModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h2>🤖 AI Auto-Detect & Fill (JPG, PDF, Excel, DOC)</h2>
+        <button class="modal-close" data-close="aiImportModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Target Village *</label>
+            <select id="aiVillageSelect" class="form-select"></select>
+          </div>
+          <div class="form-group">
+            <label>Upload File (JPG, JPEG, PNG, PDF, Excel/CSV, DOC)</label>
+            <input type="file" id="aiFileInput" class="form-input" accept=".jpg,.jpeg,.png,.pdf,.csv,.xlsx,.xls,.doc,.docx,.txt" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>AI Instructions / Document Notes (Optional)</label>
+          <div style="display:flex; gap:0.5rem; align-items:flex-start;">
+            <textarea id="aiInstructionsInput" class="form-input" rows="2" placeholder="e.g., First column is Head Name, 12-digit number is Aadhaar, ignore header rows..."></textarea>
+            <button type="button" id="aiAnalyzeBtn" class="btn btn-primary btn-sm" style="white-space:nowrap;">🤖 Analyze Document</button>
+          </div>
+        </div>
+        <div id="aiStatusBox" class="text-sm text-muted" style="margin: 0.5rem 0;">
+          Upload a document or spreadsheet to automatically detect household members, Aadhaar, Mobile, IFSC, DOB, and Rice Card details.
+        </div>
+        <div id="aiPreviewContainer" class="table-wrapper hidden" style="max-height: 280px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Name (EN)</th>
+                <th>Relation</th>
+                <th>DOB</th>
+                <th>Aadhaar</th>
+                <th>Mobile</th>
+                <th>Rice Card</th>
+                <th>IFSC</th>
+              </tr>
+            </thead>
+            <tbody id="aiPreviewBody"></tbody>
+          </table>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="aiImportModal" data-i18n="cancel">Cancel</button>
+          <button type="button" id="aiConfirmImportBtn" class="btn btn-emerald hidden">✅ Import Detected Records</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print Preview Modal -->
+  <div id="printPreviewModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-lg" style="max-width: 900px;">
+      <div class="modal-header">
+        <div>
+          <h2 data-i18n="printPdf">Print / Save PDF Preview</h2>
+          <span class="text-muted text-sm">Mode: <strong>A4 Portrait (Vertical)</strong></span>
+        </div>
+        <button class="modal-close" data-close="printPreviewModal">✕</button>
+      </div>
+      <div class="modal-body" style="background: #e5e7eb; padding: 1rem; overflow: auto;">
+        <div id="printPreviewContent" style="background: #fff; color: #000; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 6mm; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"></div>
+      </div>
+      <div class="modal-footer" style="padding: 0.75rem 1.25rem; margin-top: 0;">
+        <button type="button" class="btn btn-outline" data-close="printPreviewModal" data-i18n="cancel">Cancel</button>
+        <button type="button" id="confirmPrintBtn" class="btn btn-emerald">🖨️ <span data-i18n="printPdf">Print / Save PDF</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container no-print"></div>
+
+  <!-- A4 Print Container (Visible only during @media print) -->
+  <div id="printArea" class="print-only"></div>
+
+  <!-- Scripts -->
+  <script src="js/i18n.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/ap_data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
