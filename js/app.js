@@ -161,11 +161,15 @@ function registerServiceWorker() {
 }
 
 async function loadAllData() {
+  // Push any local-only records to Cloudflare D1, then pull latest from Cloudflare D1
+  await dbHelper.syncAllToCloud();
+  await dbHelper.pullFromCloud();
+
   state.villages = await dbHelper.getAll('villages');
   state.members = await dbHelper.getAll('members');
   state.customColumns = await dbHelper.getAll('customColumns');
   state.adminPin = await dbHelper.getSetting('adminPin', '2852');
-  const savedCloudUrl = await dbHelper.getSetting('cloudDbUrl', '');
+  const savedCloudUrl = await dbHelper.getSetting('cloudDbUrl', dbHelper.getCloudUrl());
   const cloudInput = document.getElementById('cloudDbUrlInput');
   if (cloudInput) cloudInput.value = savedCloudUrl;
 

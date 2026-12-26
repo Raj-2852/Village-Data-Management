@@ -4,9 +4,98 @@
  */
 const DB_NAME = 'VillageHouseholdDB';
 const DB_VERSION = 1;
+const DEFAULT_CLOUD_DB_URL = 'https://village-data-sync.krjh1998.workers.dev';
 
 const dbHelper = {
   db: null,
+  cloudUrl: DEFAULT_CLOUD_DB_URL,
+
+  getCloudUrl() {
+    return (localStorage.getItem('cloudDbUrl') || this.cloudUrl || DEFAULT_CLOUD_DB_URL).replace(/\/+$/, '');
+  },
+
+  async syncUpsert(storeName, item) {
+    try {
+      const baseUrl = this.getCloudUrl();
+      if (!baseUrl) return;
+      await fetch(`${baseUrl}/api/upsert`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store: storeName, item })
+      });
+    } catch (err) {
+      console.warn('Cloudflare syncUpsert failed (offline or network error):', err);
+    }
+  },
+
+  async syncDelete(storeName, key) {
+    try {
+      const baseUrl = this.getCloudUrl();
+      if (!baseUrl) return;
+      await fetch(`${baseUrl}/api/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store: storeName, key })
+      });
+    } catch (err) {
+      console.warn('Cloudflare syncDelete failed (offline or network error):', err);
+    }
+  },
+
+  async syncAllToCloud() {
+    try {
+      const baseUrl = this.getCloudUrl();
+      if (!baseUrl) return false;
+      const [villages, members, customColumns, settings] = await Promise.all([
+        this.getAll('villages'),
+        this.getAll('members'),
+        this.getAll('customColumns'),
+        this.getAll('settings')
+      ]);
+      const res = await fetch(`${baseUrl}/api/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ villages, members, customColumns, settings })
+      });
+      return res.ok;
+    } catch (err) {
+      console.warn('Cloudflare syncAllToCloud failed:', err);
+      return false;
+    }
+  },
+
+  async pullFromCloud() {
+    try {
+      const baseUrl = this.getCloudUrl();
+      if (!baseUrl) return false;
+      const res = await fetch(`${baseUrl}/api/sync`);
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data.ok) return false;
+
+      const putLocalOnly = (storeName, items) => {
+        if (!Array.isArray(items) || items.length === 0) return Promise.resolve();
+        return new Promise((resolve, reject) => {
+          const tx = this.db.transaction(storeName, 'readwrite');
+          const store = tx.objectStore(storeName);
+          for (const item of items) store.put(item);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      };
+
+      await Promise.all([
+        putLocalOnly('villages', data.villages),
+        putLocalOnly('members', data.members),
+        putLocalOnly('customColumns', data.customColumns),
+        putLocalOnly('settings', data.settings)
+      ]);
+      return true;
+    } catch (err) {
+      console.warn('Cloudflare pullFromCloud failed:', err);
+      return false;
+    }
+  },
 
   init() {
     return new Promise((resolve, reject) => {
@@ -54,7 +143,10 @@ const dbHelper = {
       const tx = this.db.transaction(storeName, 'readwrite');
       const store = tx.objectStore(storeName);
       const req = store.put(item);
-      req.onsuccess = () => resolve(item);
+      req.onsuccess = () => {
+        this.syncUpsert(storeName, item);
+        resolve(item);
+      };
       req.onerror = () => reject(req.error);
     });
   },
@@ -64,7 +156,10 @@ const dbHelper = {
       const tx = this.db.transaction(storeName, 'readwrite');
       const store = tx.objectStore(storeName);
       const req = store.delete(key);
-      req.onsuccess = () => resolve();
+      req.onsuccess = () => {
+        this.syncDelete(storeName, key);
+        resolve();
+      };
       req.onerror = () => reject(req.error);
     });
   },
