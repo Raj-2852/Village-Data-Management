@@ -14,31 +14,98 @@ const dbHelper = {
     return (localStorage.getItem('cloudDbUrl') || this.cloudUrl || DEFAULT_CLOUD_DB_URL).replace(/\/+$/, '');
   },
 
+  _getPendingQueue() {
+    try {
+      return JSON.parse(localStorage.getItem('pendingCloudSync') || '[]');
+    } catch {
+      return [];
+    }
+  },
+
+  _savePendingQueue(queue) {
+    try {
+      localStorage.setItem('pendingCloudSync', JSON.stringify(queue));
+    } catch (err) {
+      console.warn('Failed to save pendingCloudSync queue:', err);
+    }
+  },
+
+  _enqueuePending(op) {
+    const queue = this._getPendingQueue();
+    queue.push(op);
+    this._savePendingQueue(queue);
+  },
+
+  async flushPendingSync() {
+    const queue = this._getPendingQueue();
+    if (queue.length === 0) return true;
+    const baseUrl = this.getCloudUrl();
+    if (!baseUrl) return false;
+
+    const remaining = [];
+    for (let i = 0; i < queue.length; i++) {
+      const op = queue[i];
+      try {
+        const endpoint = op.type === 'delete' ? '/api/delete' : '/api/upsert';
+        const body = op.type === 'delete'
+          ? { store: op.store, key: op.key }
+          : { store: op.store, item: op.item };
+        const res = await fetch(`${baseUrl}${endpoint}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) {
+          remaining.push(op);
+        }
+      } catch {
+        remaining.push(...queue.slice(i));
+        break;
+      }
+    }
+    this._savePendingQueue(remaining);
+    return remaining.length === 0;
+  },
+
   async syncUpsert(storeName, item) {
     try {
       const baseUrl = this.getCloudUrl();
-      if (!baseUrl) return;
-      await fetch(`${baseUrl}/api/upsert`, {
+      if (!baseUrl) return false;
+      const res = await fetch(`${baseUrl}/api/upsert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ store: storeName, item })
       });
+      if (!res.ok) {
+        this._enqueuePending({ type: 'upsert', store: storeName, item });
+        return false;
+      }
+      return true;
     } catch (err) {
-      console.warn('Cloudflare syncUpsert failed (offline or network error):', err);
+      console.warn('Cloudflare syncUpsert failed (offline or network error), queued for auto-sync:', err);
+      this._enqueuePending({ type: 'upsert', store: storeName, item });
+      return false;
     }
   },
 
   async syncDelete(storeName, key) {
     try {
       const baseUrl = this.getCloudUrl();
-      if (!baseUrl) return;
-      await fetch(`${baseUrl}/api/delete`, {
+      if (!baseUrl) return false;
+      const res = await fetch(`${baseUrl}/api/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ store: storeName, key })
       });
+      if (!res.ok) {
+        this._enqueuePending({ type: 'delete', store: storeName, key });
+        return false;
+      }
+      return true;
     } catch (err) {
-      console.warn('Cloudflare syncDelete failed (offline or network error):', err);
+      console.warn('Cloudflare syncDelete failed (offline or network error), queued for auto-sync:', err);
+      this._enqueuePending({ type: 'delete', store: storeName, key });
+      return false;
     }
   },
 
@@ -46,6 +113,7 @@ const dbHelper = {
     try {
       const baseUrl = this.getCloudUrl();
       if (!baseUrl) return false;
+      await this.flushPendingSync();
       const [villages, members, customColumns, settings] = await Promise.all([
         this.getAll('villages'),
         this.getAll('members'),
@@ -143,8 +211,8 @@ const dbHelper = {
       const tx = this.db.transaction(storeName, 'readwrite');
       const store = tx.objectStore(storeName);
       const req = store.put(item);
-      req.onsuccess = () => {
-        this.syncUpsert(storeName, item);
+      req.onsuccess = async () => {
+        await this.syncUpsert(storeName, item);
         resolve(item);
       };
       req.onerror = () => reject(req.error);
@@ -156,8 +224,8 @@ const dbHelper = {
       const tx = this.db.transaction(storeName, 'readwrite');
       const store = tx.objectStore(storeName);
       const req = store.delete(key);
-      req.onsuccess = () => {
-        this.syncDelete(storeName, key);
+      req.onsuccess = async () => {
+        await this.syncDelete(storeName, key);
         resolve();
       };
       req.onerror = () => reject(req.error);
@@ -181,6 +249,19 @@ const dbHelper = {
   },
 
   async setSetting(key, value) {
+    if (key === 'cloudDbUrl') {
+      if (value) {
+        localStorage.setItem('cloudDbUrl', value);
+      } else {
+        localStorage.removeItem('cloudDbUrl');
+      }
+    }
     return this.put('settings', { key, value });
   }
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    dbHelper.flushPendingSync();
+  });
+}
