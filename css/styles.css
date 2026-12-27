@@ -586,6 +586,18 @@ body {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
+  padding: 1.25rem;
+  overflow-y: auto;
+  align-items: center;
+  justify-content: center;
+}
+
+#appLockOverlay .modal-content {
+  width: 100%;
+  max-width: 760px !important;
+  max-height: none;
+  padding: 2rem !important;
+  border-radius: 18px;
 }
 
 .app-lock-backdrop {
@@ -756,10 +768,26 @@ body {
   .container {
     padding: 0.75rem;
   }
-  .table-wrapper {
+  .table-wrapper,
+  #tableViewContainer {
     width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    display: block;
+  }
+  #tableViewContainer table,
+  #householdTable {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: collapse;
+  }
+  #tableViewContainer th,
+  #tableViewContainer td,
+  #householdTable th,
+  #householdTable td {
+    white-space: nowrap;
+    padding: 0.5rem 0.65rem;
+    word-break: normal;
   }
   .modal-content, .modal-card {
     width: 96vw !important;

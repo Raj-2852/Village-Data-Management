@@ -11,7 +11,7 @@ const state = {
   isAdmin: false,
   villageOperator: null,
   adminPin: '2852',
-  maskAadhaar: true,
+  maskAadhaar: false,
   viewMode: 'card',
   selectedVillageId: 'ALL',
   searchQuery: ''
@@ -880,6 +880,9 @@ function renderTable(members) {
   });
 
   tbody.innerHTML = bodyHtml;
+  if (typeof window.applyColumnVisibility === 'function') {
+    window.applyColumnVisibility();
+  }
 }
 
 function renderCards(members) {
@@ -2057,6 +2060,7 @@ function bindEvents() {
       if (root) root.querySelectorAll('table').forEach((t) => applyMaskedColumnsToTable(t, maskedSet));
     });
   }
+  window.applyColumnVisibility = applyColumnVisibility;
 
   function buildPrintMaskBar() {
     const bar = document.getElementById('printMaskBar');
@@ -2157,7 +2161,6 @@ function bindEvents() {
   // Confirm Print from Preview Modal
   document.getElementById('confirmPrintBtn').addEventListener('click', () => {
     applyColumnVisibility();
-    applyPrintMasks();
     window.print();
   });
 
