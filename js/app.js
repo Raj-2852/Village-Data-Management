@@ -2751,9 +2751,11 @@ function triggerA4Print(members, title) {
   });
 
   const vObj = state.villages.find((v) => v.id === (state.selectedVillageId !== 'ALL' ? state.selectedVillageId : (members[0] && members[0].villageId)));
-  const locationLine = vObj && (vObj.panchayat || vObj.mandal || vObj.district)
-    ? `<div style="font-size:8pt; margin-bottom:3px;">Panchayat: <strong>${vObj.panchayat || '-'}</strong> | Mandal: <strong>${vObj.mandal || '-'}</strong> | District: <strong>${vObj.district || '-'}</strong></div>`
-    : '';
+  const locationLine = state.isAdmin && state.selectedVillageId === 'ALL'
+    ? `<div style="font-size:8.5pt; font-weight:600; margin-bottom:3px;">Alluri Sitharamaraju District village wise Household Data</div>`
+    : (vObj && (vObj.panchayat || vObj.mandal || vObj.district)
+        ? `<div style="font-size:8pt; margin-bottom:3px;">Panchayat: <strong>${vObj.panchayat || '-'}</strong> | Mandal: <strong>${vObj.mandal || '-'}</strong> | District: <strong>${vObj.district || '-'}</strong></div>`
+        : '');
 
   let html = `<div class="print-container">
     <div class="print-header">
