@@ -208,6 +208,8 @@ if (typeof window !== 'undefined') {
     const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
     el.textContent = `${dayStr}, ${dateStr} • ${timeStr}`;
+    const fy = document.getElementById('footerYear');
+    if (fy) fy.textContent = String(now.getFullYear());
   };
   updateLiveClock();
   setInterval(updateLiveClock, 1000);
