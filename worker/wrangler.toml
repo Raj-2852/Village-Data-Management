@@ -1,0 +1,23 @@
+name = "village-data-sync"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# Non-sensitive environment variables
+[vars]
+ALLOWED_ORIGIN = "https://raj-2852.github.io"
+
+# D1 Database binding (create in Cloudflare Dashboard and fill database_id)
+[[d1_databases]]
+binding = "DB"
+database_name = "village-data-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Private R2 Bucket binding for encrypted .vlr backups
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "village-data-private"
+
+# Required Workers Secrets (NEVER commit values here; set via CLI/Dashboard):
+#   wrangler secret put SESSION_SECRET
+#   wrangler secret put ADMIN_PIN_HASH
+#   wrangler secret put DATA_ENCRYPTION_KEY
