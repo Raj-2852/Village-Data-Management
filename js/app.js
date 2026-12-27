@@ -276,6 +276,40 @@ if (typeof window !== 'undefined') {
       });
     }
 
+    // Manual DD-MM-YYYY DOB input synced with native #dobInput calendar picker
+    const dobNative = document.getElementById('dobInput');
+    const dobManual = document.getElementById('dobManualInput');
+    if (dobNative && dobManual) {
+      const toDisplay = (iso) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+        return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+      };
+      const syncFromNative = () => {
+        dobManual.value = toDisplay(dobNative.value);
+      };
+      dobNative.addEventListener('change', syncFromNative);
+      dobManual.addEventListener('input', () => {
+        let digits = dobManual.value.replace(/\D/g, '').slice(0, 8);
+        if (digits.length > 4) digits = `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`;
+        else if (digits.length > 2) digits = `${digits.slice(0, 2)}-${digits.slice(2)}`;
+        dobManual.value = digits;
+        const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(digits);
+        if (m) {
+          const iso = `${m[3]}-${m[2]}-${m[1]}`;
+          dobNative.value = iso;
+          dobNative.dispatchEvent(new Event('change'));
+        }
+      });
+      // Also sync whenever opening Edit Member modal
+      const origOpen = window.openEditMember;
+      if (typeof origOpen === 'function') {
+        window.openEditMember = function (id) {
+          origOpen(id);
+          setTimeout(syncFromNative, 0);
+        };
+      }
+    }
+
     // Show ST Subcaste <select> dropdown (same style as Panchayat) when ST is selected
     const casteEl = document.getElementById('casteInput');
     const subcasteEl = document.getElementById('subcasteInput');
