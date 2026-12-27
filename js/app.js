@@ -2923,10 +2923,10 @@ async function importFromJSON(e) {
     if (!Array.isArray(data.villages) || !Array.isArray(data.members)) {
       throw new Error('Invalid .vlr backup format');
     }
-    for (const v of data.villages) await dbHelper.put('villages', v);
-    for (const m of data.members) await dbHelper.put('members', m);
+    await Promise.all(data.villages.map((v) => dbHelper.put('villages', v)));
+    await Promise.all(data.members.map((m) => dbHelper.put('members', m)));
     if (Array.isArray(data.customColumns)) {
-      for (const c of data.customColumns) await dbHelper.put('customColumns', c);
+      await Promise.all(data.customColumns.map((c) => dbHelper.put('customColumns', c)));
     }
     await loadAllData();
     hideLoadingPopup();
@@ -2936,6 +2936,8 @@ async function importFromJSON(e) {
   } catch (err) {
     hideLoadingPopup();
     showToast('Failed to restore .vlr: ' + (err.message || 'Wrong PIN or corrupted file'), 'error');
+  } finally {
+    hideLoadingPopup();
   }
   e.target.value = '';
 }
