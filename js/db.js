@@ -148,11 +148,12 @@ const dbHelper = {
       const data = await res.json();
       if (!data.ok) return false;
 
-      const putLocalOnly = (storeName, items) => {
-        if (!Array.isArray(items) || items.length === 0) return Promise.resolve();
+      const replaceLocalStore = (storeName, items) => {
+        if (!Array.isArray(items)) return Promise.resolve();
         return new Promise((resolve, reject) => {
           const tx = this.db.transaction(storeName, 'readwrite');
           const store = tx.objectStore(storeName);
+          store.clear();
           for (const item of items) store.put(item);
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
@@ -160,10 +161,10 @@ const dbHelper = {
       };
 
       await Promise.all([
-        putLocalOnly('villages', data.villages),
-        putLocalOnly('members', data.members),
-        putLocalOnly('customColumns', data.customColumns),
-        putLocalOnly('settings', data.settings)
+        replaceLocalStore('villages', data.villages),
+        replaceLocalStore('members', data.members),
+        replaceLocalStore('customColumns', data.customColumns),
+        replaceLocalStore('settings', data.settings)
       ]);
       return true;
     } catch (err) {
