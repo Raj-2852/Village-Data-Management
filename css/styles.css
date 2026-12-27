@@ -689,7 +689,10 @@ body {
     padding: 0.38rem 0.6rem;
     font-size: 0.78rem;
   }
-  .brand-subtitle { display: none; }
+  .brand-subtitle {
+    display: block;
+    font-size: 0.7rem;
+  }
 }
 
 @media (max-width: 480px) {

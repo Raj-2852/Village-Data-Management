@@ -599,21 +599,30 @@ function updateAdminUI() {
   const lockText = document.getElementById('adminLockText');
 
   const logoutBtn = document.getElementById('logoutBtn');
+  const subtitleEl = document.querySelector('.brand-subtitle');
   if (state.isAdmin) {
     lockBtn.className = 'btn btn-pill btn-lock-unlocked';
     lockBtn.classList.remove('hidden');
     lockIcon.textContent = '🔓';
     lockText.textContent = t('adminUnlocked', state.lang);
     if (logoutBtn) logoutBtn.classList.remove('hidden');
+    if (subtitleEl) subtitleEl.textContent = 'Household Data Management System';
   } else if (state.villageOperator) {
     lockBtn.classList.add('hidden');
     if (logoutBtn) logoutBtn.classList.remove('hidden');
+    if (subtitleEl) {
+      const opIdUpper = (state.villageOperator.id || '').toUpperCase();
+      const v = state.villages.find((vil) => vil.id === state.villageOperator.villageId)
+        || state.villages.find((vil) => vil.code && opIdUpper.includes(vil.code.toUpperCase()));
+      subtitleEl.textContent = v ? `${v.name} Household Data Management` : 'Household Data Management';
+    }
   } else {
     lockBtn.className = 'btn btn-pill btn-lock-locked';
     lockBtn.classList.remove('hidden');
     lockIcon.textContent = '🔒';
     lockText.textContent = t('viewOnly', state.lang);
     if (logoutBtn) logoutBtn.classList.add('hidden');
+    if (subtitleEl) subtitleEl.textContent = t('appSubtitle', state.lang);
   }
 
   document.querySelectorAll('.admin-only').forEach((el) => {
@@ -2049,10 +2058,21 @@ async function saveMember(e) {
   const aadhaar = document.getElementById('aadhaarInput').value.trim();
   const riceCard = document.getElementById('riceCardInput').value.trim();
 
-  // Duplicate check
-  const dupAadhaar = aadhaar && state.members.some((m) => m.aadhaar === aadhaar && m.id !== editId);
+  // Duplicate check (block duplicate Aadhaar for all users)
+  const cleanAadhaar = aadhaar.replace(/\D/g, '');
+  const dupAadhaarMember = cleanAadhaar
+    ? state.members.find((m) => (m.aadhaar || '').replace(/\D/g, '') === cleanAadhaar && m.id !== editId)
+    : null;
+  if (dupAadhaarMember) {
+    showToast(
+      `Duplicate Aadhaar ID! Already exists for ${dupAadhaarMember.nameEn} (${dupAadhaarMember.familyId}).`,
+      'error'
+    );
+    const aadhaarEl = document.getElementById('aadhaarInput');
+    if (aadhaarEl) aadhaarEl.focus();
+    return;
+  }
   const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId);
-  if (dupAadhaar) showToast('Warning: Duplicate Aadhaar Number detected!', 'warning');
   if (dupRice) showToast('Warning: Duplicate Rice Card Number detected!', 'warning');
 
   let villageId, familyId;
