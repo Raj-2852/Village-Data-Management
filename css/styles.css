@@ -611,6 +611,18 @@ body {
   -webkit-backdrop-filter: none !important;
 }
 
+/* Lock background scroll & clicks while login screen is open */
+body:has(#appLockOverlay:not(.hidden)) {
+  overflow: hidden !important;
+  touch-action: none;
+}
+
+body:has(#appLockOverlay:not(.hidden)) > header,
+body:has(#appLockOverlay:not(.hidden)) > main {
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
 .modal-content {
   position: relative;
   background: var(--bg-card);
