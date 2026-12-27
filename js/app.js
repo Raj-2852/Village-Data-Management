@@ -1756,7 +1756,6 @@ function bindEvents() {
       topbarRefreshBtn.disabled = true;
       topbarRefreshBtn.textContent = '↻ Refreshing...';
       try {
-        await dbHelper.flushPendingSync();
         await dbHelper.pullFromCloud();
         state.villages = await dbHelper.getAll('villages');
         state.members = await dbHelper.getAll('members');
