@@ -2575,8 +2575,14 @@ function triggerA4Print(members, title) {
 
   html += `</tbody></table></div>`;
   document.getElementById('printArea').innerHTML = html;
+  if (typeof window.applyColumnVisibility === 'function') {
+    window.applyColumnVisibility();
+  }
 
   setTimeout(() => {
+    if (typeof window.applyColumnVisibility === 'function') {
+      window.applyColumnVisibility();
+    }
     window.print();
   }, 150);
 }
