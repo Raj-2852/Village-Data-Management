@@ -2053,8 +2053,8 @@ function bindEvents() {
       const shouldMask = label && normalizedMasked.has(label);
       th.classList.remove('col-hidden');
       table.querySelectorAll('tbody tr').forEach((tr) => {
-        // Skip family group header rows (single td with colspan)
-        if (tr.classList.contains('print-family-row') || tr.children.length < headers.length) return;
+        // Skip only colspan divider/gap rows (short rows), NOT Head of Family data rows (.print-family-row)
+        if (tr.children.length < headers.length) return;
         const tds = tr.querySelectorAll('td');
         const td = tds[idx];
         if (!td) return;
