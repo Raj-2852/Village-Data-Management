@@ -715,8 +715,8 @@ function updateAdminUI() {
     if (state.isAdmin) {
       el.classList.remove('hidden');
     } else if (state.villageOperator) {
-      // Village Operator can Add Families / Add Family Members / Sync / Refresh Dashboard
-      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn' || el.id === 'topbarSyncBtn' || el.id === 'topbarRefreshBtn';
+      // Village Operator can Add Families / Add Family Members / Sync / Refresh / Backup / Restore
+      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn' || el.id === 'topbarSyncBtn' || el.id === 'topbarRefreshBtn' || el.id === 'topbarBackupBtn' || el.id === 'topbarRestoreBtn';
       el.classList.toggle('hidden', !allowed);
     } else {
       el.classList.add('hidden');
@@ -1966,13 +1966,27 @@ function bindEvents() {
     openModal('settingsModal');
   });
 
-  document.getElementById('saveCloudUrlBtn').addEventListener('click', async () => {
+  const topbarBackupBtn = document.getElementById('topbarBackupBtn');
+  if (topbarBackupBtn) {
+    topbarBackupBtn.addEventListener('click', () => {
+      if (typeof exportToJSON === 'function') exportToJSON();
+    });
+  }
+  const topbarRestoreBtn = document.getElementById('topbarRestoreBtn');
+  if (topbarRestoreBtn) {
+    topbarRestoreBtn.addEventListener('click', () => {
+      const inp = document.getElementById('importJsonInput');
+      if (inp) inp.click();
+    });
+  }
+
+  document.getElementById('saveCloudUrlBtn')?.addEventListener('click', async () => {
     const url = document.getElementById('cloudDbUrlInput').value.trim();
     await dbHelper.setSetting('cloudDbUrl', url);
     showToast(url ? 'Cloud Database link saved' : 'Cloud Database link cleared');
   });
 
-  document.getElementById('cloudSyncBtn').addEventListener('click', async () => {
+  document.getElementById('cloudSyncBtn')?.addEventListener('click', async () => {
     const url = document.getElementById('cloudDbUrlInput').value.trim();
     if (!url) {
       showToast('Please enter your Cloud Database link first', 'warning');
@@ -1996,8 +2010,9 @@ function bindEvents() {
       showToast('Cloud sync failed (saved offline): ' + err.message, 'error');
     }
   });
-  document.getElementById('exportCsvBtn').addEventListener('click', exportToCSV);
-  document.getElementById('exportJsonBtn').addEventListener('click', exportToJSON);
+  document.getElementById('exportExcelBtn')?.addEventListener('click', exportToExcel);
+  document.getElementById('exportCsvBtn')?.addEventListener('click', exportToCSV);
+  document.getElementById('exportJsonBtn')?.addEventListener('click', exportToJSON);
   document.getElementById('importJsonInput').addEventListener('change', importFromJSON);
 
   document.getElementById('changePinForm').addEventListener('submit', async (e) => {
@@ -2691,6 +2706,40 @@ function triggerA4Print(members, title) {
 }
 
 // ==================== EXPORT / IMPORT ====================
+function exportToExcel() {
+  const members = getFilteredMembers();
+  if (members.length === 0) {
+    showToast('No records to export', 'warning');
+    return;
+  }
+  const headers = [
+    'S.No', 'Family ID', 'Village', 'Name (EN)', 'Name (TE)', 'Gender', 'Relation',
+    'DOB', 'Age', 'Caste', 'Subcaste', 'Rice Card', 'Aadhaar', 'JOB Card (VB-G RAM G)',
+    'Bank Account', 'IFSC', 'Mobile', 'Education', 'Remarks',
+    ...state.customColumns.map((c) => c.nameEn)
+  ];
+  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let html = `<html><head><meta charset="utf-8" /></head><body><table border="1"><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>`;
+  members.forEach((m, i) => {
+    const v = state.villages.find((vil) => vil.id === m.villageId);
+    const row = [
+      i + 1, m.familyId, v ? v.name : '', m.nameEn, m.nameTe, m.gender || '', m.relation,
+      m.dob, calculateAge(m.dob), m.caste || '', m.subcaste || '', m.riceCard, m.aadhaar, m.jobCard,
+      m.bankAcc, m.ifsc, m.mobile, m.education, m.remarks,
+      ...state.customColumns.map((c) => (m.customFields && m.customFields[c.id]) || '')
+    ];
+    html += `<tr>${row.map((val) => `<td>${esc(val)}</td>`).join('')}</tr>`;
+  });
+  html += '</tbody></table></body></html>';
+  const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `village_data_${new Date().toISOString().slice(0, 10)}.xls`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast('Excel (.xls) downloaded');
+}
+
 function exportToCSV() {
   const members = getFilteredMembers();
   if (members.length === 0) {

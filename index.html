@@ -131,11 +131,6 @@
         <span id="adminLockText" data-i18n="viewOnly">View Only</span>
       </button>
 
-      <!-- Logout Button (Main & Village Operators) -->
-      <button id="logoutBtn" class="btn btn-pill btn-outline hidden" title="Logout">
-        🚪 Logout
-      </button>
-
       <!-- Village Operators Management (Main Admin Only) -->
       <button id="manageOpsBtn" class="btn btn-outline btn-sm admin-only hidden" title="Village Operators">
         👥 Operators
@@ -151,9 +146,22 @@
         ↻ Refresh
       </button>
 
+      <!-- Backup & Restore (Admin & All Village Operators) -->
+      <button id="topbarBackupBtn" class="btn btn-outline btn-sm admin-only hidden" title="Backup (.vlr)">
+        💾 Backup
+      </button>
+      <button id="topbarRestoreBtn" class="btn btn-outline btn-sm admin-only hidden" title="Restore (.vlr)">
+        📥 Restore
+      </button>
+
       <!-- Settings (Admin Only) -->
       <button id="settingsBtn" class="btn btn-icon btn-outline admin-only hidden" title="Settings">
         ⚙️
+      </button>
+
+      <!-- Logout Button (Main & Village Operators - last button on right) -->
+      <button id="logoutBtn" class="btn btn-pill btn-outline hidden" title="Logout">
+        🚪 Logout
       </button>
     </div>
   </header>
@@ -717,24 +725,10 @@
         <div class="settings-section">
           <h4 data-i18n="dataManagement">Data Export & Backup</h4>
           <div class="settings-actions">
-            <button id="exportCsvBtn" class="btn btn-outline btn-sm">📊 <span data-i18n="exportCsv">Export Excel / CSV</span></button>
-            <button id="exportJsonBtn" class="btn btn-outline btn-sm">💾 <span>Backup (.vlr)</span></button>
-            <label class="btn btn-outline btn-sm admin-only" style="cursor:pointer;">
-              📂 <span>Restore (.vlr)</span>
-              <input type="file" id="importJsonInput" accept=".vlr" class="hidden" />
-            </label>
+            <button id="exportExcelBtn" class="btn btn-outline btn-sm">📊 <span>Export Excel (.xls)</span></button>
+            <button id="exportCsvBtn" class="btn btn-outline btn-sm">📄 <span>Export CSV (.csv)</span></button>
+            <input type="file" id="importJsonInput" accept=".vlr" class="hidden" />
           </div>
-        </div>
-
-        <!-- Cloud Sync (Online) -->
-        <div class="settings-section">
-          <h4>☁️ Cloud Sync (Online Database)</h4>
-          <p class="text-muted text-sm" style="margin-bottom: 0.5rem;">Data is saved locally offline. Add your Cloud Database link below to enable online syncing.</p>
-          <div class="inline-form" style="margin-bottom: 0.5rem;">
-            <input type="url" id="cloudDbUrlInput" class="form-input" placeholder="https://your-cloud-database-link.com/api" />
-            <button type="button" id="saveCloudUrlBtn" class="btn btn-outline btn-sm" data-i18n="save">Save</button>
-          </div>
-          <button type="button" id="cloudSyncBtn" class="btn btn-primary btn-sm">🔄 Sync Now to Cloud</button>
         </div>
 
         <!-- Change Admin PIN -->
