@@ -35,6 +35,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       const ops = await dbHelper.getSetting('villageOperators', []);
       const updated = ops.find((o) => o.id === state.villageOperator.id);
       if (updated) {
+        if (updated.paused) {
+          state.villageOperator = null;
+          state.selectedVillageId = 'ALL';
+          updateAdminUI();
+          renderAll();
+          const lockOverlay = document.getElementById('appLockOverlay');
+          const lockInput = document.getElementById('appLockPinInput');
+          if (lockInput) lockInput.value = '';
+          if (lockOverlay) lockOverlay.classList.remove('hidden');
+          showToast('Your login ID has been paused by Admin.', 'error');
+          return;
+        }
         state.villageOperator.canEditFamily = Boolean(updated.canEditFamily);
         updateAdminUI();
         if (typeof renderAll === 'function') renderAll();
@@ -160,6 +172,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (opExists.password !== pass) {
       showToast('Password or PIN is incorrect!', 'error');
+      return;
+    }
+    if (opExists.paused) {
+      showToast('Your login ID is paused by Admin. Please contact Admin.', 'error');
       return;
     }
     const found = opExists;
@@ -1806,6 +1822,10 @@ function bindEvents() {
                 <input type="checkbox" ${op.canEditFamily ? 'checked' : ''} onchange="toggleVillageOpEdit('${op.id}', this.checked)" />
                 Edit Family
               </label>
+              <label style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.78rem; cursor:pointer; user-select:none; color:${op.paused ? '#dc2626' : 'inherit'};" title="Pause or allow this operator login">
+                <input type="checkbox" ${op.paused ? 'checked' : ''} onchange="toggleVillageOpPause('${op.id}', this.checked)" />
+                ${op.paused ? '⏸️ Paused' : 'Pause'}
+              </label>
               <button type="button" class="btn btn-outline btn-sm" onclick="resetVillageOpPass('${op.id}')">🔑 Reset Pass</button>
             </div>
           </div>`;
@@ -1837,6 +1857,17 @@ function bindEvents() {
       if (typeof renderAll === 'function') renderAll();
     }
     showToast(`Edit family permission ${enabled ? 'enabled' : 'disabled'} for ${opId}`);
+  };
+
+  window.toggleVillageOpPause = async (opId, paused) => {
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const target = ops.find((o) => o.id === opId);
+    if (!target) return;
+    target.paused = Boolean(paused);
+    await dbHelper.setSetting('villageOperators', ops);
+    localStorage.setItem('vd_ops_updated', String(Date.now()));
+    renderVillageOpsManager();
+    showToast(`Login ${paused ? 'paused' : 'resumed'} for ${opId}`, paused ? 'warning' : 'success');
   };
 
   window.resetVillageOpPass = async (opId) => {
