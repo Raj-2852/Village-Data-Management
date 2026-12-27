@@ -588,7 +588,54 @@ window.copyFamilyId = function (familyId) {
   }
 };
 
+let _loadingPopupTimer = null;
+
+function showLoadingPopup(message = 'Please wait...') {
+  hideLoadingPopup();
+  _loadingPopupTimer = setTimeout(() => {
+    _loadingPopupTimer = null;
+    const overlay = document.createElement('div');
+    overlay.className = 'loading-popup-overlay no-print';
+    const safeMsg = String(message).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    overlay.innerHTML = `
+      <div class="success-check-card">
+        <div class="loading-popup-spinner" aria-hidden="true"></div>
+        <div class="success-check-text">${safeMsg}</div>
+      </div>`;
+    document.body.appendChild(overlay);
+  }, 1000);
+}
+
+function hideLoadingPopup() {
+  if (_loadingPopupTimer) {
+    clearTimeout(_loadingPopupTimer);
+    _loadingPopupTimer = null;
+  }
+  document.querySelectorAll('.loading-popup-overlay').forEach((el) => el.remove());
+}
+
+function showSuccessCheckPopup(message) {
+  document.querySelectorAll('.success-check-overlay').forEach((el) => el.remove());
+  const overlay = document.createElement('div');
+  overlay.className = 'success-check-overlay no-print';
+  const safeMsg = String(message || 'Success').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  overlay.innerHTML = `
+    <div class="success-check-card">
+      <svg class="success-check-svg" viewBox="0 0 52 52" aria-hidden="true">
+        <circle class="success-check-circle" cx="26" cy="26" r="24" />
+        <path class="success-check-tick" d="M14 27l7.5 7.5L38 18" />
+      </svg>
+      <div class="success-check-text">${safeMsg}</div>
+    </div>`;
+  document.body.appendChild(overlay);
+  setTimeout(() => overlay.remove(), 1550);
+}
+
 function showToast(message, type = 'success') {
+  if (type === 'success') {
+    showSuccessCheckPopup(message);
+    return;
+  }
   const container = document.getElementById('toastContainer');
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
@@ -2456,8 +2503,24 @@ window.deleteMember = function (id) {
   });
 };
 
+let _isSavingMember = false;
 async function saveMember(e) {
   e.preventDefault();
+  if (_isSavingMember) return;
+  _isSavingMember = true;
+  const submitBtn = e.target ? e.target.querySelector('button[type="submit"]') : null;
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    showLoadingPopup('Saving data...');
+    return await _saveMemberInner(e);
+  } finally {
+    hideLoadingPopup();
+    _isSavingMember = false;
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
+async function _saveMemberInner(e) {
   const mode = document.getElementById('memberMode').value;
   const editId = document.getElementById('editMemberId').value;
 
@@ -2802,6 +2865,7 @@ async function importFromJSON(e) {
     return;
   }
   try {
+    showLoadingPopup('Restoring backup...');
     const rawText = await file.text();
     const decryptedText = await decryptPayload(rawText, state.adminPin);
     const data = JSON.parse(decryptedText);
@@ -2814,10 +2878,12 @@ async function importFromJSON(e) {
       for (const c of data.customColumns) await dbHelper.put('customColumns', c);
     }
     await loadAllData();
+    hideLoadingPopup();
     closeModal('settingsModal');
     renderAll();
-    showToast('All data decrypted & restored from .vlr backup');
+    showToast('Restore Successful! All data restored from .vlr backup', 'success');
   } catch (err) {
+    hideLoadingPopup();
     showToast('Failed to restore .vlr: ' + (err.message || 'Wrong PIN or corrupted file'), 'error');
   }
   e.target.value = '';
