@@ -611,10 +611,17 @@ body {
   -webkit-backdrop-filter: none !important;
 }
 
-/* Lock background scroll & clicks while login screen is open */
+/* Lock background scroll & clicks while login screen is open (desktop & mobile) */
+html:has(#appLockOverlay:not(.hidden)),
 body:has(#appLockOverlay:not(.hidden)) {
   overflow: hidden !important;
-  touch-action: none;
+  height: 100% !important;
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+}
+
+#appLockOverlay {
+  overscroll-behavior: contain;
 }
 
 body:has(#appLockOverlay:not(.hidden)) > header,
