@@ -149,12 +149,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       showToast('Passwords do not match!', 'error');
       return;
     }
-    const ops = await dbHelper.getSetting('villageOperators', []);
+    // Always pull latest operators from Cloudflare FIRST so adding a new user NEVER overwrites existing users
+    await dbHelper.pullFromCloud();
+    const rawOps = await dbHelper.getSetting('villageOperators', []);
+    const ops = Array.isArray(rawOps) ? [...rawOps] : [];
     if (ops.some((o) => o.villageId === villageId || o.id.toLowerCase() === opId.toLowerCase())) {
       showToast('Already this village has User!!', 'error');
       return;
     }
-    ops.push({ id: opId, password, villageId });
+    ops.push({ id: opId, password, villageId, canEditFamily: false, paused: false });
     await dbHelper.setSetting('villageOperators', ops);
     closeModal('villageOpModal');
     showToast('User Created Successfully!');
@@ -164,7 +167,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     const opId = document.getElementById('voLoginIdInput').value.trim();
     const pass = document.getElementById('voLoginPassInput').value.trim();
-    const ops = await dbHelper.getSetting('villageOperators', []);
+    await dbHelper.pullFromCloud();
+    const rawOps = await dbHelper.getSetting('villageOperators', []);
+    const ops = Array.isArray(rawOps) ? rawOps : [];
     const opExists = ops.find((o) => o.id.toLowerCase() === opId.toLowerCase());
     if (!opExists) {
       showToast('This village does not exist with User!', 'error');
