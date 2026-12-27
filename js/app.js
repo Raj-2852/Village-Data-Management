@@ -198,15 +198,197 @@ async function loadAllData() {
   const cloudInput = document.getElementById('cloudDbUrlInput');
   if (cloudInput) cloudInput.value = savedCloudUrl;
 
-  // Update Hukumpeta mandal panchayat Bakkuru -> Bakuru
+  // Ensure all 33 Hukumpeta mandal panchayats are present & fix Bakkuru -> Bakuru
+  const HUKUMPETA_PANCHAYATS = [
+    'Addumanda', 'Andiba', 'Bakuru', 'Baramasi', 'Bheemavaram', 'Boddaputtu',
+    'Boorja', 'Cheekumaddula', 'Durgam', 'Gadikinchumanda', 'Ganneruputtu',
+    'Gattum', 'Guda', 'Hukumpeta', 'Jarrakonda', 'Konthili', 'Kotnapalli',
+    'Matsyapuram', 'Mattam', 'Merakachinta', 'Mettujoru', 'Muliaputtu', 'Olda',
+    'Pathakota', 'Pattam', 'Rangaseela', 'Rapa', 'Santhari', 'Sobakota',
+    'Sukuru', 'Tadigiri', 'Teegalavalasa', 'Thadiputtu'
+  ];
   const importedMap = await dbHelper.getSetting('importedPanchayats', {});
-  if (Array.isArray(importedMap['hukumpeta'])) {
-    let changed = false;
-    importedMap['hukumpeta'] = importedMap['hukumpeta'].map((p) => {
-      if (p.toLowerCase() === 'bakkuru') { changed = true; return 'Bakuru'; }
-      return p;
-    });
-    if (changed) await dbHelper.setSetting('importedPanchayats', importedMap);
+  let hukumpetaList = Array.isArray(importedMap['hukumpeta']) ? [...importedMap['hukumpeta']] : [];
+  let changed = false;
+  hukumpetaList = hukumpetaList.map((p) => {
+    if (p.toLowerCase() === 'bakkuru') { changed = true; return 'Bakuru'; }
+    return p;
+  });
+  HUKUMPETA_PANCHAYATS.forEach((p) => {
+    if (!hukumpetaList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      hukumpetaList.push(p);
+      changed = true;
+    }
+  });
+  if (changed) {
+    importedMap['hukumpeta'] = hukumpetaList.sort((a, b) => a.localeCompare(b));
+  }
+
+  // Ensure all 21 Addateegala mandal panchayats are present
+  const ADDATEEGALA_PANCHAYATS = [
+    'Addateegala', 'Ankampalem', 'Bodduluru', 'D. Bhimavaram', 'D. Ramavaram',
+    'D. Veeralankapalli', 'Dummangi', 'G. Yerrampalem', 'Gangavaram',
+    'Gondugudem', 'J. Annavaram', 'Kanithivada', 'Kimmuru', 'L.K.V. Palem',
+    'Mallapuram', 'Molleru', 'N. Bhimavaram', 'P. Ramavaram',
+    'P. Veeralankapalli', 'R.K.V. Palem', 'Rayapalli'
+  ];
+  let addateegalaList = Array.isArray(importedMap['addateegala']) ? [...importedMap['addateegala']] : [];
+  let addateegalaChanged = false;
+  ADDATEEGALA_PANCHAYATS.forEach((p) => {
+    if (!addateegalaList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      addateegalaList.push(p);
+      addateegalaChanged = true;
+    }
+  });
+  if (addateegalaChanged) {
+    importedMap['addateegala'] = addateegalaList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  // Ensure all 14 Araku Valley mandal panchayats are present
+  const ARAKU_VALLEY_PANCHAYATS = [
+    'Araku', 'Basangi', 'Bosubeda', 'Chinalabudu', 'Gannela', 'Iragai',
+    'Kothavalasa', 'Lotheru', 'Madagada', 'Padmapuram', 'Peda Labudu',
+    'Sirtubandha', 'Sunkarametta', 'Yendapallivalasa'
+  ];
+  let arakuList = Array.isArray(importedMap['araku valley']) ? [...importedMap['araku valley']] : [];
+  let arakuChanged = false;
+  ARAKU_VALLEY_PANCHAYATS.forEach((p) => {
+    if (!arakuList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      arakuList.push(p);
+      arakuChanged = true;
+    }
+  });
+  if (arakuChanged) {
+    importedMap['araku valley'] = arakuList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  // Ensure all 21 Chintapalli mandal panchayats are present
+  const CHINTAPALLI_PANCHAYATS = [
+    'Annavaram', 'Balapam', 'Bennavaram', 'Chintapalli', 'Chitralagoppu',
+    'Chowdupalli', 'Gondipakalu', 'Gudem Kothaveedhi', 'Jerrila', 'Kithalangi',
+    'Kolapari', 'Korukonda', 'Kothapalem', 'Lambasingi', 'Lothugedda',
+    'Pedabarada', 'Rallagedda', 'Sapparla', 'Tajangi', 'Thammangi',
+    'Yerrabommalu'
+  ];
+  let chintapalliList = Array.isArray(importedMap['chintapalli']) ? [...importedMap['chintapalli']] : [];
+  let chintapalliChanged = false;
+  CHINTAPALLI_PANCHAYATS.forEach((p) => {
+    if (!chintapalliList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      chintapalliList.push(p);
+      chintapalliChanged = true;
+    }
+  });
+  if (chintapalliChanged) {
+    importedMap['chintapalli'] = chintapalliList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  // Ensure all 17 G.Madugula mandal panchayats are present
+  const GMADUGULA_PANCHAYATS = [
+    'Bheeram', 'Boithala', 'G.Madugula', 'Gaduthuru', 'Gemmeli', 'K.Kodapalli',
+    'Killamkota', 'Korapalli', 'Kumbidisingi', 'Nurmathi', 'Palamamidi',
+    'Pedalochili', 'Pedaluvvasingi P', 'Singarbha', 'Solabham', 'Vanjari',
+    'Vanthala'
+  ];
+  let gmadugulaList = Array.isArray(importedMap['g.madugula']) ? [...importedMap['g.madugula']] : [];
+  let gmadugulaChanged = false;
+  GMADUGULA_PANCHAYATS.forEach((p) => {
+    if (!gmadugulaList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      gmadugulaList.push(p);
+      gmadugulaChanged = true;
+    }
+  });
+  if (gmadugulaChanged) {
+    importedMap['g.madugula'] = gmadugulaList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  // Ensure all 23 Peda Bayalu mandal panchayats are present
+  const PEDA_BAYALU_PANCHAYATS = [
+    'Adugula Puttu', 'Aradakota', 'Bondapalli', 'Bongaram', 'Galagonda',
+    'Gamparai', 'Ginnelakota', 'Gomangi', 'Gullelu', 'Injari', 'Jamiguda',
+    'Kimudupalli', 'Koravangi', 'Kuntharla', 'Laxmipeta', 'Lingeti', 'Parreda',
+    'Pedakodapalli', 'Poipalle', 'Rudakota', 'Seekari', 'Seethagunta',
+    'Vanabangi'
+  ];
+  let pedaBayaluList = Array.isArray(importedMap['peda bayalu']) ? [...importedMap['peda bayalu']] : [];
+  let pedaBayaluChanged = false;
+  PEDA_BAYALU_PANCHAYATS.forEach((p) => {
+    if (!pedaBayaluList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      pedaBayaluList.push(p);
+      pedaBayaluChanged = true;
+    }
+  });
+  if (pedaBayaluChanged) {
+    importedMap['peda bayalu'] = pedaBayaluList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  // Ensure all 18 Dumbriguda mandal panchayats are present
+  const DUMBRIGUDA_PANCHAYATS = [
+    'Araku', 'Arma', 'Gasaba', 'Guntagennela', 'Guntaseema', 'Kandrum',
+    'Kinchumanda', 'Kithalangi', 'Kollaputtu', 'Korra', 'Korrai', 'Kuridi',
+    'Lygonda', 'Pothangi', 'Rangilisingi', 'Sagara', 'Sovva', 'Thutangi'
+  ];
+  let dumbrigudaList = Array.isArray(importedMap['dumbriguda']) ? [...importedMap['dumbriguda']] : [];
+  let dumbrigudaChanged = false;
+  DUMBRIGUDA_PANCHAYATS.forEach((p) => {
+    if (!dumbrigudaList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      dumbrigudaList.push(p);
+      dumbrigudaChanged = true;
+    }
+  });
+  if (dumbrigudaChanged) {
+    importedMap['dumbriguda'] = dumbrigudaList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  // Ensure all 22 Paderu mandal panchayats are present
+  const PADERU_PANCHAYATS = [
+    'Badimela', 'Chintalaveedhi', 'Degalapalem', 'Dokuluru', 'Gaddibanda',
+    'Gonduru', 'Gutthulaputtu', 'Iradapalli', 'Kinchuru', 'Kindangi',
+    'Kothavalasa', 'Lagisapalli', 'Minumuluru', 'Modapalli', 'Paderu',
+    'Pedapalem', 'Sundruputtu', 'Thumpada', 'Uppa', 'Vancharangi',
+    'Vanthalamamidi', 'Vattigedda'
+  ];
+  let paderuList = Array.isArray(importedMap['paderu']) ? [...importedMap['paderu']] : [];
+  let paderuChanged = false;
+  PADERU_PANCHAYATS.forEach((p) => {
+    if (!paderuList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      paderuList.push(p);
+      paderuChanged = true;
+    }
+  });
+  if (paderuChanged) {
+    importedMap['paderu'] = paderuList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  // Ensure all 23 Munchingiputtu mandal panchayats are present
+  const MUNCHINGIPUTTU_PANCHAYATS = [
+    'Babusala', 'Bangarumetta', 'Barada', 'Bungaput', 'Busiputtu', 'Darela',
+    'Doddiputtu', 'Jarjula', 'Jerrala', 'Jolaputtu', 'Karimukhiputtu',
+    'Kilagada', 'Kinchaiput', 'Kumada', 'Laxmipuram', 'Makavaram', 'Panasaput',
+    'Pedaguda', 'Rangabayalu', 'Sujanakota', 'Vanabhasingi', 'Vanugumma',
+    'Yenugurai'
+  ];
+  let munchingiputtuList = Array.isArray(importedMap['munchingiputtu']) ? [...importedMap['munchingiputtu']] : [];
+  let munchingiputtuChanged = false;
+  MUNCHINGIPUTTU_PANCHAYATS.forEach((p) => {
+    if (!munchingiputtuList.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
+      munchingiputtuList.push(p);
+      munchingiputtuChanged = true;
+    }
+  });
+  if (munchingiputtuChanged) {
+    importedMap['munchingiputtu'] = munchingiputtuList.sort((a, b) => a.localeCompare(b));
+    changed = true;
+  }
+
+  if (changed) {
+    await dbHelper.setSetting('importedPanchayats', importedMap);
   }
   for (const v of state.villages) {
     if (v.mandal && v.mandal.toLowerCase() === 'hukumpeta' && v.panchayat && v.panchayat.toLowerCase() === 'bakkuru') {
