@@ -271,4 +271,19 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     dbHelper.flushPendingSync();
   });
+
+  // Silent background auto-sync every 4 seconds when online (non-overlapping)
+  let _autoSyncInProgress = false;
+  setInterval(async () => {
+    if (_autoSyncInProgress || !navigator.onLine) return;
+    if (dbHelper.getPendingCount() === 0) return;
+    _autoSyncInProgress = true;
+    try {
+      await dbHelper.flushPendingSync();
+    } catch {
+      // Silent retry on next interval
+    } finally {
+      _autoSyncInProgress = false;
+    }
+  }, 4000);
 }

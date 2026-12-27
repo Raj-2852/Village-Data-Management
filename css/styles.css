@@ -633,8 +633,17 @@ body {
     overflow-x: hidden;
   }
   .summary-grid {
-    grid-template-columns: 1fr;
-    gap: 0.65rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+  .summary-card {
+    padding: 0.7rem 0.75rem;
+  }
+  .summary-value {
+    font-size: 1.25rem;
+  }
+  .summary-label {
+    font-size: 0.75rem;
   }
   .form-grid-2, .form-grid-3 {
     grid-template-columns: 1fr;
@@ -671,6 +680,14 @@ body {
     max-height: 92vh;
     overflow-y: auto;
     margin: 0.5rem auto;
+  }
+  .modal-header, .modal-footer, .card-header, .toolbar, .family-header, .action-buttons, .table-actions, .card-actions {
+    flex-wrap: wrap !important;
+    gap: 0.45rem !important;
+  }
+  .modal-header .btn, .modal-footer .btn, .family-header .btn, .action-buttons .btn, .table-actions .btn, .card-actions .btn {
+    padding: 0.38rem 0.6rem;
+    font-size: 0.78rem;
   }
   .brand-subtitle { display: none; }
 }
@@ -726,7 +743,7 @@ body {
 
 #printPreviewContent .print-table th,
 #printPreviewContent .print-table td {
-  border: 1px solid #222;
+  border: 0.5pt solid #000;
   text-align: left;
   word-break: break-word;
 }
@@ -786,7 +803,7 @@ body {
   }
 
   .print-table th, .print-table td {
-    border: 0.2px solid #999 !important;
+    border: 0.5pt solid #000 !important;
     padding: 2px 3px;
     text-align: center !important;
     word-break: break-word;

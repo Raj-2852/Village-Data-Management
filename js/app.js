@@ -29,21 +29,44 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateViewToggleUI();
   renderAll();
 
-  // Single-session enforcement across tabs/windows
-  window.addEventListener('storage', (e) => {
-    if (e.key === 'vd_active_session' && e.newValue && e.newValue !== state.sessionToken) {
-      if (state.isAdmin || state.villageOperator) {
-        state.isAdmin = false;
-        state.villageOperator = null;
-        state.selectedVillageId = 'ALL';
+  // Separate single-session enforcement per account (Admin vs each Village Operator)
+  window.addEventListener('storage', async (e) => {
+    if (e.key === 'vd_ops_updated' && state.villageOperator) {
+      const ops = await dbHelper.getSetting('villageOperators', []);
+      const updated = ops.find((o) => o.id === state.villageOperator.id);
+      if (updated) {
+        state.villageOperator.canEditFamily = Boolean(updated.canEditFamily);
         updateAdminUI();
-        renderAll();
-        const lockOverlay = document.getElementById('appLockOverlay');
-        const lockInput = document.getElementById('appLockPinInput');
-        if (lockInput) lockInput.value = '';
-        if (lockOverlay) lockOverlay.classList.remove('hidden');
-        showToast('Logged out: Another user logged in!', 'warning');
+        if (typeof renderAll === 'function') renderAll();
       }
+      return;
+    }
+    if (state.isAdmin && e.key === 'vd_active_session_ADMIN' && e.newValue && e.newValue !== state.sessionToken) {
+      state.isAdmin = false;
+      state.selectedVillageId = 'ALL';
+      updateAdminUI();
+      renderAll();
+      const lockOverlay = document.getElementById('appLockOverlay');
+      const lockInput = document.getElementById('appLockPinInput');
+      if (lockInput) lockInput.value = '';
+      if (lockOverlay) lockOverlay.classList.remove('hidden');
+      showToast('Admin logged out: Admin logged in from another tab/window!', 'warning');
+    } else if (
+      state.villageOperator &&
+      e.key === `vd_active_session_${state.villageOperator.id}` &&
+      e.newValue &&
+      e.newValue !== state.sessionToken
+    ) {
+      const opId = state.villageOperator.id;
+      state.villageOperator = null;
+      state.selectedVillageId = 'ALL';
+      updateAdminUI();
+      renderAll();
+      const lockOverlay = document.getElementById('appLockOverlay');
+      const lockInput = document.getElementById('appLockPinInput');
+      if (lockInput) lockInput.value = '';
+      if (lockOverlay) lockOverlay.classList.remove('hidden');
+      showToast(`Logged out: Operator ${opId} logged in from another tab/window!`, 'warning');
     }
   });
 
@@ -142,7 +165,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const found = opExists;
     const sessionToken = `${found.id}_${Date.now()}`;
     state.sessionToken = sessionToken;
-    localStorage.setItem('vd_active_session', sessionToken);
+    localStorage.setItem(`vd_active_session_${found.id}`, sessionToken);
     state.villageOperator = found;
     state.isAdmin = false;
     state.selectedVillageId = found.villageId;
@@ -310,12 +333,41 @@ function showToast(message, type = 'success') {
   }, 3200);
 }
 
+const modalStack = [];
+
 function openModal(id) {
-  document.getElementById(id).classList.remove('hidden');
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('hidden');
+  const existingIdx = modalStack.indexOf(id);
+  if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
+  modalStack.push(id);
+  el.style.zIndex = String(10000 + modalStack.length * 10);
+  if (typeof history !== 'undefined' && history.pushState) {
+    history.pushState({ modalId: id }, '');
+  }
 }
 
 function closeModal(id) {
-  document.getElementById(id).classList.add('hidden');
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('hidden');
+  el.style.zIndex = '';
+  const idx = modalStack.indexOf(id);
+  if (idx !== -1) modalStack.splice(idx, 1);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    if (modalStack.length > 0) {
+      const topId = modalStack.pop();
+      const el = document.getElementById(topId);
+      if (el) {
+        el.classList.add('hidden');
+        el.style.zIndex = '';
+      }
+    }
+  });
 }
 
 function showConfirm(message, onConfirm) {
@@ -465,8 +517,8 @@ function getFilteredMembers() {
 }
 
 function renderAll() {
-  renderStats();
   renderVillageDropdown();
+  renderStats();
   const filtered = getFilteredMembers();
   const emptyEl = document.getElementById('emptyState');
 
@@ -483,11 +535,17 @@ function renderAll() {
 }
 
 function renderStats() {
-  const scopedMembers = state.selectedVillageId === 'ALL'
+  const effectiveVillageId = state.villageOperator
+    ? state.villageOperator.villageId
+    : state.selectedVillageId;
+  const scopedMembers = effectiveVillageId === 'ALL'
     ? state.members
-    : state.members.filter((m) => m.villageId === state.selectedVillageId);
+    : state.members.filter((m) => m.villageId === effectiveVillageId);
 
-  document.getElementById('statVillages').textContent = state.villages.length;
+  const villageCount = state.villageOperator
+    ? (state.villages.some((v) => v.id === state.villageOperator.villageId) ? 1 : 0)
+    : state.villages.length;
+  document.getElementById('statVillages').textContent = villageCount;
   const uniqueFamilies = new Set(scopedMembers.map((m) => m.familyId));
   document.getElementById('statFamilies').textContent = uniqueFamilies.size;
   document.getElementById('statMembers').textContent = scopedMembers.length;
@@ -604,8 +662,10 @@ function renderTable(members) {
       <td>
       <div class="row-actions">
         <button class="btn btn-outline btn-sm" onclick="printFamily('${m.familyId}')" title="Print Family PDF">🖨️</button>
-        ${state.isAdmin ? `
+        ${state.isAdmin || (state.villageOperator && state.villageOperator.canEditFamily) ? `
           <button class="btn btn-outline btn-sm" onclick="openEditMember('${m.id}')" title="Edit">✏️</button>
+        ` : ''}
+        ${state.isAdmin ? `
           <button class="btn btn-danger btn-sm" onclick="deleteMember('${m.id}')" title="Delete">🗑️</button>
         ` : ''}
       </div>
@@ -719,10 +779,10 @@ window.openFamilyDetails = function (familyId) {
           return `<div class="member-card-field"><span>${label}</span>${val}</div>`;
         }).join('')}
       </div>
-      ${state.isAdmin ? `
+      ${state.isAdmin || (state.villageOperator && state.villageOperator.canEditFamily) ? `
       <div class="row-actions" style="margin-top:6px; justify-content:flex-end;">
         <button class="btn btn-outline btn-sm" onclick="closeModal('familyDetailsModal'); openEditMember('${m.id}')">✏️ Edit</button>
-        <button class="btn btn-danger btn-sm" onclick="closeModal('familyDetailsModal'); deleteMember('${m.id}')">🗑️</button>
+        ${state.isAdmin ? `<button class="btn btn-danger btn-sm" onclick="closeModal('familyDetailsModal'); deleteMember('${m.id}')">🗑️</button>` : ''}
       </div>` : ''}
     </div>`;
   });
@@ -903,7 +963,7 @@ function bindEvents() {
   window.unlockOperator = async () => {
     const sessionToken = `ADMIN_${Date.now()}`;
     state.sessionToken = sessionToken;
-    localStorage.setItem('vd_active_session', sessionToken);
+    localStorage.setItem('vd_active_session_ADMIN', sessionToken);
     state.isAdmin = true;
     closeModal('pinModal');
     updateAdminUI();
@@ -1154,7 +1214,8 @@ function bindEvents() {
   document.getElementById('villageForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const editId = document.getElementById('editVillageId').value;
-    const name = document.getElementById('villageNameInput').value.trim();
+    const rawName = document.getElementById('villageNameInput').value.trim().toLowerCase();
+    const name = rawName ? rawName.replace(/\b\w/g, (c) => c.toUpperCase()) : '';
     const district = document.getElementById('villageDistrictInput').value;
     const mandal = document.getElementById('villageMandalInput').value.trim();
     const rawPanchayat = document.getElementById('villagePanchayatInput').value.trim().toLowerCase();
@@ -1286,6 +1347,12 @@ function bindEvents() {
         state.members = await dbHelper.getAll('members');
         state.customColumns = await dbHelper.getAll('customColumns');
         state.adminPin = await dbHelper.getSetting('adminPin', state.adminPin || '2852');
+        if (state.villageOperator) {
+          const ops = await dbHelper.getSetting('villageOperators', []);
+          const updated = ops.find((o) => o.id === state.villageOperator.id);
+          if (updated) state.villageOperator.canEditFamily = Boolean(updated.canEditFamily);
+        }
+        updateAdminUI();
         if (typeof renderAll === 'function') renderAll();
         updateSyncStatusUI();
         showToast('Dashboard refreshed');
@@ -1541,9 +1608,15 @@ function bindEvents() {
       : filteredOps.map((op) => {
           const v = state.villages.find((vil) => vil.id === op.villageId);
           const vName = v ? `${v.name} (${v.code})` : op.villageId;
-          return `<div style="display:flex; justify-content:space-between; align-items:center; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-input);">
+          return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-input);">
             <div><strong class="text-sm">${op.id}</strong> <span class="text-muted text-sm">— ${vName}</span></div>
-            <button type="button" class="btn btn-outline btn-sm" onclick="resetVillageOpPass('${op.id}')">🔑 Reset Pass</button>
+            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.78rem; cursor:pointer; user-select:none;" title="Allow editing added families">
+                <input type="checkbox" ${op.canEditFamily ? 'checked' : ''} onchange="toggleVillageOpEdit('${op.id}', this.checked)" />
+                Edit Family
+              </label>
+              <button type="button" class="btn btn-outline btn-sm" onclick="resetVillageOpPass('${op.id}')">🔑 Reset Pass</button>
+            </div>
           </div>`;
         }).join('');
     containers.forEach((c) => { c.innerHTML = html; });
@@ -1559,6 +1632,21 @@ function bindEvents() {
   document.getElementById('voSearchInput').addEventListener('input', () => {
     renderVillageOpsManager();
   });
+
+  window.toggleVillageOpEdit = async (opId, enabled) => {
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const target = ops.find((o) => o.id === opId);
+    if (!target) return;
+    target.canEditFamily = Boolean(enabled);
+    await dbHelper.setSetting('villageOperators', ops);
+    localStorage.setItem('vd_ops_updated', String(Date.now()));
+    if (state.villageOperator && state.villageOperator.id === opId) {
+      state.villageOperator.canEditFamily = Boolean(enabled);
+      updateAdminUI();
+      if (typeof renderAll === 'function') renderAll();
+    }
+    showToast(`Edit family permission ${enabled ? 'enabled' : 'disabled'} for ${opId}`);
+  };
 
   window.resetVillageOpPass = async (opId) => {
     const newPass = prompt(`Enter new password for Village Operator "${opId}" (min 4 chars):`);
