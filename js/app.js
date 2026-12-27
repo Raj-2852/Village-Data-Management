@@ -2051,10 +2051,33 @@ function bindEvents() {
     });
   }
 
+  function applyMaskedColumnsToCards(container, maskedSet) {
+    if (!container) return;
+    container.querySelectorAll('.member-card-field').forEach((field) => {
+      const labelEl = field.querySelector('span');
+      if (!labelEl) return;
+      const label = (labelEl.textContent || '').trim();
+      const shouldMask = label && maskedSet.has(label);
+      // Extract the text node after the <span> label
+      let textNode = null;
+      for (const node of field.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          textNode = node;
+          break;
+        }
+      }
+      if (!textNode) return;
+      if (field.dataset.origRawText === undefined) field.dataset.origRawText = textNode.nodeValue;
+      textNode.nodeValue = shouldMask ? maskKeepLast3(field.dataset.origRawText) : field.dataset.origRawText;
+    });
+  }
+
   function applyColumnVisibility() {
     const maskedSet = new Set(loadMaskedCols());
     const mainTable = document.querySelector('#tableViewContainer table');
     applyMaskedColumnsToTable(mainTable, maskedSet);
+    applyMaskedColumnsToCards(document.getElementById('cardViewContainer'), maskedSet);
+    applyMaskedColumnsToCards(document.getElementById('familyDetailsBody'), maskedSet);
     ['printPreviewContent', 'printArea'].forEach((id) => {
       const root = document.getElementById(id);
       if (root) root.querySelectorAll('table').forEach((t) => applyMaskedColumnsToTable(t, maskedSet));
