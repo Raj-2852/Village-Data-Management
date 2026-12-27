@@ -236,6 +236,150 @@ body {
   to { transform: rotate(360deg); }
 }
 
+/* Premium Input & Select Styling — Light & Dark Mode */
+.form-input,
+.form-select {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  border-radius: 10px;
+}
+
+.form-grid-2 > .form-group:nth-child(4n+1) .form-input,
+.form-grid-2 > .form-group:nth-child(4n+1) .form-select,
+.form-grid-3 > .form-group:nth-child(6n+1) .form-input,
+.form-grid-3 > .form-group:nth-child(6n+1) .form-select {
+  background-color: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+.form-grid-2 > .form-group:nth-child(4n+2) .form-input,
+.form-grid-2 > .form-group:nth-child(4n+2) .form-select,
+.form-grid-3 > .form-group:nth-child(6n+2) .form-input,
+.form-grid-3 > .form-group:nth-child(6n+2) .form-select {
+  background-color: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.form-grid-2 > .form-group:nth-child(4n+3) .form-input,
+.form-grid-2 > .form-group:nth-child(4n+3) .form-select,
+.form-grid-3 > .form-group:nth-child(6n+3) .form-input,
+.form-grid-3 > .form-group:nth-child(6n+3) .form-select {
+  background-color: #faf5ff;
+  border-color: #e9d5ff;
+}
+
+.form-grid-2 > .form-group:nth-child(4n+4) .form-input,
+.form-grid-2 > .form-group:nth-child(4n+4) .form-select,
+.form-grid-3 > .form-group:nth-child(6n+4) .form-input,
+.form-grid-3 > .form-group:nth-child(6n+4) .form-select {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+}
+
+.form-grid-3 > .form-group:nth-child(6n+5) .form-input,
+.form-grid-3 > .form-group:nth-child(6n+5) .form-select {
+  background-color: #fff1f2;
+  border-color: #fecdd3;
+}
+
+.form-grid-3 > .form-group:nth-child(6n+6) .form-input,
+.form-grid-3 > .form-group:nth-child(6n+6) .form-select {
+  background-color: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.form-input:focus,
+.form-select:focus {
+  outline: none;
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+/* Dark Mode Premium Input Overrides */
+[data-theme="dark"] .form-group .form-input,
+[data-theme="dark"] .form-group .form-select,
+body.dark-mode .form-group .form-input,
+body.dark-mode .form-group .form-select {
+  background-color: rgba(30, 41, 59, 0.85) !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .form-group .form-input:focus,
+[data-theme="dark"] .form-group .form-select:focus,
+body.dark-mode .form-group .form-input:focus,
+body.dark-mode .form-group .form-select:focus {
+  background-color: rgba(15, 23, 42, 0.95) !important;
+  border-color: #34d399 !important;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25) !important;
+}
+
+/* Premium Dashboard Summary Grid Cards — Light & Dark Mode */
+.summary-grid > .summary-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  border-radius: 14px;
+}
+
+.summary-grid > .summary-card:nth-child(6n+1) {
+  background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+  border-color: #7dd3fc;
+}
+.summary-grid > .summary-card:nth-child(6n+2) {
+  background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+  border-color: #86efac;
+}
+.summary-grid > .summary-card:nth-child(6n+3) {
+  background: linear-gradient(135deg, #faf5ff, #f3e8ff);
+  border-color: #d8b4fe;
+}
+.summary-grid > .summary-card:nth-child(6n+4) {
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border-color: #fcd34d;
+}
+.summary-grid > .summary-card:nth-child(6n+5) {
+  background: linear-gradient(135deg, #fff1f2, #ffe4e6);
+  border-color: #fda4af;
+}
+.summary-grid > .summary-card:nth-child(6n+6) {
+  background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+  border-color: #a5b4fc;
+}
+
+.summary-grid > .summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="dark"] .summary-grid > .summary-card:nth-child(6n+1),
+body.dark-mode .summary-grid > .summary-card:nth-child(6n+1) {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.25), rgba(15, 23, 42, 0.85));
+  border-color: rgba(56, 189, 248, 0.4);
+}
+[data-theme="dark"] .summary-grid > .summary-card:nth-child(6n+2),
+body.dark-mode .summary-grid > .summary-card:nth-child(6n+2) {
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.25), rgba(15, 23, 42, 0.85));
+  border-color: rgba(52, 211, 153, 0.4);
+}
+[data-theme="dark"] .summary-grid > .summary-card:nth-child(6n+3),
+body.dark-mode .summary-grid > .summary-card:nth-child(6n+3) {
+  background: linear-gradient(135deg, rgba(126, 34, 206, 0.25), rgba(15, 23, 42, 0.85));
+  border-color: rgba(192, 132, 252, 0.4);
+}
+[data-theme="dark"] .summary-grid > .summary-card:nth-child(6n+4),
+body.dark-mode .summary-grid > .summary-card:nth-child(6n+4) {
+  background: linear-gradient(135deg, rgba(180, 83, 9, 0.25), rgba(15, 23, 42, 0.85));
+  border-color: rgba(251, 191, 36, 0.4);
+}
+[data-theme="dark"] .summary-grid > .summary-card:nth-child(6n+5),
+body.dark-mode .summary-grid > .summary-card:nth-child(6n+5) {
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.25), rgba(15, 23, 42, 0.85));
+  border-color: rgba(251, 113, 133, 0.4);
+}
+[data-theme="dark"] .summary-grid > .summary-card:nth-child(6n+6),
+body.dark-mode .summary-grid > .summary-card:nth-child(6n+6) {
+  background: linear-gradient(135deg, rgba(67, 56, 202, 0.25), rgba(15, 23, 42, 0.85));
+  border-color: rgba(129, 140, 248, 0.4);
+}
+
 /* Container */
 .container {
   width: 100%;
