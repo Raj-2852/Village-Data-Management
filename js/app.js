@@ -2069,11 +2069,19 @@ function bindEvents() {
 
   function applyMaskedColumnsToCards(container, maskedSet) {
     if (!container) return;
+    const normalizedMasked = new Set(Array.from(maskedSet).map(normalizeColLabel));
+    const maskName = Array.from(normalizedMasked).some((lbl) => /name|పేరు/.test(lbl));
+    // Mask Head of the Family / member card title when Name is masked
+    container.querySelectorAll('.family-card-title, .member-card-header h4, .member-card-header strong').forEach((el) => {
+      if (el.children.length > 0) return;
+      if (el.dataset.origRawText === undefined) el.dataset.origRawText = el.textContent;
+      el.textContent = maskName ? maskKeepLast3(el.dataset.origRawText) : el.dataset.origRawText;
+    });
     container.querySelectorAll('.member-card-field').forEach((field) => {
       const labelEl = field.querySelector('span');
       if (!labelEl) return;
-      const label = (labelEl.textContent || '').trim();
-      const shouldMask = label && maskedSet.has(label);
+      const label = normalizeColLabel(labelEl.textContent);
+      const shouldMask = label && normalizedMasked.has(label);
       // Extract the text node after the <span> label
       let textNode = null;
       for (const node of field.childNodes) {
