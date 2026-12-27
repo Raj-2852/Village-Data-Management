@@ -307,6 +307,11 @@ function registerServiceWorker() {
 }
 
 async function loadAllData() {
+  // Remove known duplicate IDs from local IndexedDB before syncing so they never resurrect
+  for (const dupId of ['mem_1798296952514_rz9gy', 'mem_1798296953572_t729v']) {
+    try { await dbHelper.delete('members', dupId); } catch {}
+  }
+
   // Flush pending offline changes, pull latest data from Cloudflare D1 FIRST (so new devices
   // immediately receive security questions, household data, and settings), then sync local-only records
   await dbHelper.flushPendingSync();
