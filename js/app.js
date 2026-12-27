@@ -2124,6 +2124,13 @@ function bindEvents() {
       .replace(/\s+/g, ' ')
       .trim();
 
+  const NEVER_MASK_REGEX = /^(s\.?\s*no\.?|fam\s*s\.?\s*no\.?|gender|age|remarks|education|actions?|వ\.?\s*సం\.?|లింగం|వయస్సు|వివరణ|గమనికలు|విద్య)$/i;
+
+  function isMaskableColLabel(raw) {
+    const label = normalizeColLabel(raw);
+    return Boolean(label) && !NEVER_MASK_REGEX.test(label);
+  }
+
   function applyMaskedColumnsToTable(table, maskedSet) {
     if (!table) return;
     const headers = Array.from(table.querySelectorAll('thead th'));
@@ -2131,7 +2138,7 @@ function bindEvents() {
     const normalizedMasked = new Set(Array.from(maskedSet).map(normalizeColLabel));
     headers.forEach((th, idx) => {
       const label = normalizeColLabel(th.textContent);
-      const shouldMask = label && normalizedMasked.has(label);
+      const shouldMask = isMaskableColLabel(label) && normalizedMasked.has(label);
       th.classList.remove('col-hidden');
       table.querySelectorAll('tbody tr').forEach((tr) => {
         // Skip only colspan divider/gap rows (short rows), NOT Head of Family data rows (.print-family-row)
@@ -2197,7 +2204,7 @@ function bindEvents() {
     bar.style.display = 'flex';
     const headers = Array.from(mainTable.querySelectorAll('thead th'))
       .map((th) => (th.textContent || '').trim())
-      .filter((label) => label && !/^actions?$/i.test(label));
+      .filter((label) => isMaskableColLabel(label));
     const maskedSet = new Set(loadMaskedCols());
     bar.innerHTML = '<strong>Mask in Print:</strong> ' + headers.map((label) => {
       const checked = maskedSet.has(label);
@@ -2223,7 +2230,7 @@ function bindEvents() {
     if (!checklist || !mainTable) return;
     const headers = Array.from(mainTable.querySelectorAll('thead th'))
       .map((th) => (th.textContent || '').trim())
-      .filter((label) => label && !/^actions?$/i.test(label));
+      .filter((label) => isMaskableColLabel(label));
     const maskedSet = new Set(loadMaskedCols());
     checklist.innerHTML = headers.map((label) => {
       const checked = !maskedSet.has(label);
@@ -2281,7 +2288,7 @@ function bindEvents() {
       if (!mainTable) return;
       const allLabels = Array.from(mainTable.querySelectorAll('thead th'))
         .map((th) => (th.textContent || '').trim())
-        .filter((label) => label && !/^actions?$/i.test(label));
+        .filter((label) => isMaskableColLabel(label));
       saveMaskedCols(allLabels);
       buildColumnsChecklist();
       buildPrintMaskBar();
