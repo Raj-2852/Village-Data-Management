@@ -1244,7 +1244,8 @@ function bindEvents() {
   });
 
   // Number Masking
-  document.getElementById('maskAadhaarBtn').addEventListener('click', () => {
+  const maskAadhaarBtnEl = document.getElementById('maskAadhaarBtn');
+  if (maskAadhaarBtnEl) maskAadhaarBtnEl.addEventListener('click', () => {
     state.maskAadhaar = !state.maskAadhaar;
     document.getElementById('maskAadhaarText').textContent = t(
       state.maskAadhaar ? 'maskAadhaar' : 'unmaskAadhaar',
@@ -1937,8 +1938,226 @@ function bindEvents() {
     showToast('Admin PIN updated');
   });
 
+  // Print Masking Checkboxes (applicable to all users)
+  function applyPrintMasks() {
+    const maskAadhaar = Boolean(document.getElementById('pmAadhaar')?.checked);
+    const maskBank = Boolean(document.getElementById('pmBank')?.checked);
+    const maskDob = Boolean(document.getElementById('pmDob')?.checked);
+    const maskJobCard = Boolean(document.getElementById('pmJobCard')?.checked);
+    const maskMobile = Boolean(document.getElementById('pmMobile')?.checked);
+    const maskRice = Boolean(document.getElementById('pmRice')?.checked);
+
+    const maskValue = (val) => {
+      const s = (val || '').trim();
+      if (!s || s === '-') return s;
+      if (s.length <= 4) return '•'.repeat(s.length);
+      return '•'.repeat(Math.max(4, s.length - 4)) + s.slice(-4);
+    };
+
+    const processTable = (table) => {
+      const headers = Array.from(table.querySelectorAll('thead th, tr:first-child th'));
+      if (headers.length === 0) return;
+      const colTypes = headers.map((th) => {
+        const text = (th.textContent || '').toLowerCase();
+        if (/aadhaar|ఆధార్/.test(text)) return 'aadhaar';
+        if (/bank|ifsc|బ్యాంక్/.test(text)) return 'bank';
+        if (/dob|birth|పుట్టిన/.test(text)) return 'dob';
+        if (/job|vb-g|mgnregs|జాబ్/.test(text)) return 'job';
+        if (/mobile|phone|మొబైల్/.test(text)) return 'mobile';
+        if (/rice|రైస్/.test(text)) return 'rice';
+        return null;
+      });
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        const tds = tr.querySelectorAll('td');
+        colTypes.forEach((type, idx) => {
+          if (!type || !tds[idx]) return;
+          const td = tds[idx];
+          if (td.dataset.origText === undefined) td.dataset.origText = td.textContent;
+          const orig = td.dataset.origText;
+          const shouldMask =
+            (type === 'aadhaar' && maskAadhaar) ||
+            (type === 'bank' && maskBank) ||
+            (type === 'dob' && maskDob) ||
+            (type === 'job' && maskJobCard) ||
+            (type === 'mobile' && maskMobile) ||
+            (type === 'rice' && maskRice);
+          td.textContent = shouldMask ? maskValue(orig) : orig;
+        });
+      });
+    };
+
+    ['printPreviewContent', 'printArea'].forEach((id) => {
+      const root = document.getElementById(id);
+      if (!root) return;
+      root.querySelectorAll('table').forEach(processTable);
+    });
+  }
+
+  ['pmAadhaar', 'pmBank', 'pmDob', 'pmJobCard', 'pmMobile', 'pmRice'].forEach((id) => {
+    const cb = document.getElementById(id);
+    if (cb) cb.addEventListener('change', applyPrintMasks);
+  });
+
+  const toggleCustomMaskBtn = document.getElementById('toggleCustomMaskBtn');
+  if (toggleCustomMaskBtn) {
+    toggleCustomMaskBtn.addEventListener('click', () => {
+      const bar = document.getElementById('printMaskBar');
+      if (!bar) return;
+      buildPrintMaskBar();
+      const isHidden = bar.style.display === 'none';
+      bar.style.display = isHidden ? 'flex' : 'none';
+    });
+  }
+
+  // Toolbar Mask Columns Selector (keep headings visible, replace masked cells with X's keeping last 3 chars)
+  const COLUMNS_STORAGE_KEY = 'vd_masked_print_cols';
+  const loadMaskedCols = () => {
+    try { return JSON.parse(localStorage.getItem(COLUMNS_STORAGE_KEY) || '[]'); }
+    catch { return []; }
+  };
+  const saveMaskedCols = (arr) => {
+    try { localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(arr)); } catch {}
+  };
+
+  function maskKeepLast3(raw) {
+    if (raw === null || raw === undefined) return '';
+    const s = String(raw).trim();
+    if (!s || s === '-') return s;
+    if (s.length <= 3) return 'X'.repeat(s.length);
+    return 'X'.repeat(s.length - 3) + s.slice(-3);
+  }
+
+  function applyMaskedColumnsToTable(table, maskedSet) {
+    if (!table) return;
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    if (headers.length === 0) return;
+    headers.forEach((th, idx) => {
+      const label = (th.textContent || '').trim();
+      const shouldMask = label && maskedSet.has(label);
+      th.classList.remove('col-hidden');
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        const tds = tr.querySelectorAll('td');
+        const td = tds[idx];
+        if (!td) return;
+        td.classList.remove('col-hidden');
+        // Do not mask action buttons cell
+        if (td.querySelector('button')) return;
+        if (td.dataset.origRawText === undefined) td.dataset.origRawText = td.textContent;
+        td.textContent = shouldMask ? maskKeepLast3(td.dataset.origRawText) : td.dataset.origRawText;
+      });
+    });
+  }
+
+  function applyColumnVisibility() {
+    const maskedSet = new Set(loadMaskedCols());
+    const mainTable = document.querySelector('#tableViewContainer table');
+    applyMaskedColumnsToTable(mainTable, maskedSet);
+    ['printPreviewContent', 'printArea'].forEach((id) => {
+      const root = document.getElementById(id);
+      if (root) root.querySelectorAll('table').forEach((t) => applyMaskedColumnsToTable(t, maskedSet));
+    });
+  }
+
+  function buildPrintMaskBar() {
+    const bar = document.getElementById('printMaskBar');
+    const mainTable = document.querySelector('#tableViewContainer table');
+    if (!bar || !mainTable) return;
+    const headers = Array.from(mainTable.querySelectorAll('thead th'))
+      .map((th) => (th.textContent || '').trim())
+      .filter((label) => label && !/^actions?$/i.test(label));
+    const maskedSet = new Set(loadMaskedCols());
+    bar.innerHTML = '<strong>Mask in Print:</strong> ' + headers.map((label) => {
+      const checked = maskedSet.has(label);
+      return `<label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" data-pm-label="${label.replace(/"/g, '&quot;')}" ${checked ? 'checked' : ''} /> ${label}</label>`;
+    }).join('');
+    bar.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const nextMasked = Array.from(bar.querySelectorAll('input[type="checkbox"]'))
+          .filter((x) => x.checked)
+          .map((x) => x.getAttribute('data-pm-label'));
+        saveMaskedCols(nextMasked);
+        buildColumnsChecklist();
+        applyColumnVisibility();
+      });
+    });
+  }
+
+  function buildColumnsChecklist() {
+    const checklist = document.getElementById('columnsChecklist');
+    const mainTable = document.querySelector('#tableViewContainer table');
+    if (!checklist || !mainTable) return;
+    const headers = Array.from(mainTable.querySelectorAll('thead th'))
+      .map((th) => (th.textContent || '').trim())
+      .filter((label) => label && !/^actions?$/i.test(label));
+    const maskedSet = new Set(loadMaskedCols());
+    checklist.innerHTML = headers.map((label) => {
+      const checked = !maskedSet.has(label);
+      return `<label><input type="checkbox" data-col-label="${label.replace(/"/g, '&quot;')}" ${checked ? 'checked' : ''} /> ${label}</label>`;
+    }).join('');
+    checklist.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const allCbs = Array.from(checklist.querySelectorAll('input[type="checkbox"]'));
+        const nextMasked = allCbs.filter((x) => !x.checked).map((x) => x.getAttribute('data-col-label'));
+        saveMaskedCols(nextMasked);
+        buildPrintMaskBar();
+        applyColumnVisibility();
+      });
+    });
+  }
+
+  const columnsToggleBtn = document.getElementById('columnsToggleBtn');
+  const columnsDropdown = document.getElementById('columnsDropdown');
+  const columnSelectorWrap = document.getElementById('columnSelectorWrap');
+  if (columnsToggleBtn && columnsDropdown) {
+    columnsToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = columnsDropdown.classList.contains('hidden');
+      if (willOpen) buildColumnsChecklist();
+      columnsDropdown.classList.toggle('hidden', !willOpen);
+      columnsToggleBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+    document.addEventListener('click', (e) => {
+      if (columnSelectorWrap && !columnSelectorWrap.contains(e.target)) {
+        columnsDropdown.classList.add('hidden');
+        columnsToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !columnsDropdown.classList.contains('hidden')) {
+        columnsDropdown.classList.add('hidden');
+        columnsToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  const columnsSelectAllBtn = document.getElementById('columnsSelectAllBtn');
+  if (columnsSelectAllBtn) {
+    columnsSelectAllBtn.addEventListener('click', () => {
+      saveMaskedCols([]);
+      buildColumnsChecklist();
+      buildPrintMaskBar();
+      applyColumnVisibility();
+    });
+  }
+  const columnsResetBtn = document.getElementById('columnsResetBtn');
+  if (columnsResetBtn) {
+    columnsResetBtn.addEventListener('click', () => {
+      const mainTable = document.querySelector('#tableViewContainer table');
+      if (!mainTable) return;
+      const allLabels = Array.from(mainTable.querySelectorAll('thead th'))
+        .map((th) => (th.textContent || '').trim())
+        .filter((label) => label && !/^actions?$/i.test(label));
+      saveMaskedCols(allLabels);
+      buildColumnsChecklist();
+      buildPrintMaskBar();
+      applyColumnVisibility();
+    });
+  }
+
   // Confirm Print from Preview Modal
   document.getElementById('confirmPrintBtn').addEventListener('click', () => {
+    applyColumnVisibility();
+    applyPrintMasks();
     window.print();
   });
 

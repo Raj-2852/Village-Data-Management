@@ -15,9 +15,9 @@
   <link rel="stylesheet" href="css/styles.css?v=3" />
 </head>
 <body>
-  <!-- App Startup 4-Digit PIN Lock Screen (Blurred Background) -->
+  <!-- App Startup 4-Digit PIN Lock Screen (Full-Screen Light Dark Background) -->
   <div id="appLockOverlay" class="modal" style="z-index: 9999;">
-    <div class="modal-backdrop" style="backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); background: rgba(0, 0, 0, 0.55);"></div>
+    <div class="modal-backdrop app-lock-backdrop"></div>
     <div class="modal-content modal-md" style="max-width: 680px; padding: 1.5rem;">
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; align-items: stretch;">
         <!-- Admin Login Box -->
@@ -260,15 +260,27 @@
         </div>
 
         <div class="action-buttons-right">
-          <!-- Aadhaar Mask Toggle -->
-          <button id="maskAadhaarBtn" class="btn btn-outline btn-sm" title="Toggle Aadhaar Masking">
-            👁️ <span id="maskAadhaarText" data-i18n="maskAadhaar">Unmask Details</span>
-          </button>
-
           <!-- View Mode Toggle (Table / Cards) -->
           <div class="view-toggle">
             <button id="viewTableBtn" class="btn btn-sm active" data-i18n="tableView">Table</button>
             <button id="viewCardBtn" class="btn btn-sm" data-i18n="cardView">Cards</button>
+          </div>
+
+          <!-- Mask Columns Selector (next to Print) -->
+          <div id="columnSelectorWrap" class="column-selector-wrap no-print">
+            <button type="button" id="columnsToggleBtn" class="btn btn-outline btn-sm" aria-haspopup="true" aria-expanded="false" aria-controls="columnsDropdown">
+              🛡️ Mask Columns
+            </button>
+            <div id="columnsDropdown" class="columns-dropdown hidden" role="menu">
+              <div class="columns-dropdown-header">
+                <span>Checked = Show • Unchecked = Mask</span>
+                <div class="columns-dropdown-actions">
+                  <button type="button" id="columnsSelectAllBtn" class="btn btn-outline btn-xs">Unmask All</button>
+                  <button type="button" id="columnsResetBtn" class="btn btn-outline btn-xs">Mask All</button>
+                </div>
+              </div>
+              <div id="columnsChecklist" class="columns-checklist"></div>
+            </div>
           </div>
 
           <!-- Print / Save PDF -->
@@ -485,7 +497,7 @@
             <input type="text" id="aadhaarInput" class="form-input" maxlength="12" pattern="\d{12}" placeholder="12-digit number" />
           </div>
           <div class="form-group">
-            <label data-i18n="jobCard">JOB Card (MGNREGS)</label>
+            <label data-i18n="jobCard">JOB Card (VB-G RAM G)</label>
             <input type="text" id="jobCardInput" class="form-input" placeholder="e.g., AP-01-002-003" />
           </div>
         </div>
@@ -810,11 +822,21 @@
         </div>
         <button class="modal-close" data-close="printPreviewModal">✕</button>
       </div>
+      <div id="printMaskBar" class="no-print" style="display:flex; flex-wrap:wrap; align-items:center; gap:0.75rem; padding:0.6rem 1.25rem; background:var(--bg-input); border-bottom:1px solid var(--border-color); font-size:0.82rem;">
+        <strong>Mask in Print:</strong>
+        <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="pmAadhaar" /> Aadhaar</label>
+        <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="pmBank" /> Bank / IFSC</label>
+        <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="pmDob" /> DOB</label>
+        <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="pmJobCard" /> JOB Card</label>
+        <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="pmMobile" /> Mobile</label>
+        <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="pmRice" /> Rice Card</label>
+      </div>
       <div class="modal-body" style="background: #e5e7eb; padding: 1rem; overflow: auto;">
         <div id="printPreviewContent" style="background: #fff; color: #000; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 6mm; box-shadow: 0 4px 12px rgba(0,0,0,0.15);"></div>
       </div>
       <div class="modal-footer" style="padding: 0.75rem 1.25rem; margin-top: 0;">
         <button type="button" class="btn btn-outline" data-close="printPreviewModal" data-i18n="cancel">Cancel</button>
+        <button type="button" id="toggleCustomMaskBtn" class="btn btn-outline">🛡️ Custom Mask</button>
         <button type="button" id="confirmPrintBtn" class="btn btn-emerald">🖨️ <span data-i18n="printPdf">Print / Save PDF</span></button>
       </div>
     </div>
