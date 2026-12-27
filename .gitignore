@@ -1,0 +1,19 @@
+# Local environment & secret files
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+
+# Cloudflare / build / dependencies
+.wrangler/
+node_modules/
+dist/
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
