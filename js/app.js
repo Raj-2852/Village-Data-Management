@@ -187,6 +187,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sessionToken = `${found.id}_${Date.now()}`;
     state.sessionToken = sessionToken;
     localStorage.setItem(`vd_active_session_${found.id}`, sessionToken);
+    try {
+      const activeSessions = await dbHelper.getSetting('activeSessions', {});
+      const nextSessions = activeSessions && typeof activeSessions === 'object' ? { ...activeSessions } : {};
+      nextSessions[found.id] = sessionToken;
+      await dbHelper.setSetting('activeSessions', nextSessions);
+    } catch {}
     state.villageOperator = found;
     state.isAdmin = false;
     state.selectedVillageId = found.villageId;
@@ -213,6 +219,39 @@ if (typeof window !== 'undefined') {
   };
   updateLiveClock();
   setInterval(updateLiveClock, 1000);
+
+  // Cross-device single-session check every 5 seconds via Cloudflare D1
+  let _sessionCheckBusy = false;
+  setInterval(async () => {
+    if (_sessionCheckBusy || !navigator.onLine) return;
+    if (!state.isAdmin && !state.villageOperator) return;
+    if (!state.sessionToken) return;
+    _sessionCheckBusy = true;
+    try {
+      await dbHelper.pullFromCloud();
+      const activeSessions = await dbHelper.getSetting('activeSessions', {});
+      if (!activeSessions || typeof activeSessions !== 'object') return;
+      const myKey = state.isAdmin ? 'ADMIN' : state.villageOperator.id;
+      const latestToken = activeSessions[myKey];
+      if (latestToken && latestToken !== state.sessionToken) {
+        state.isAdmin = false;
+        state.villageOperator = null;
+        state.selectedVillageId = 'ALL';
+        state.sessionToken = null;
+        updateAdminUI();
+        if (typeof renderAll === 'function') renderAll();
+        const lockOverlay = document.getElementById('appLockOverlay');
+        const lockInput = document.getElementById('appLockPinInput');
+        if (lockInput) lockInput.value = '';
+        if (lockOverlay) lockOverlay.classList.remove('hidden');
+        showToast('Logged out: This account logged in from another device!', 'warning');
+      }
+    } catch {
+      // Silent retry
+    } finally {
+      _sessionCheckBusy = false;
+    }
+  }, 5000);
 
   // Live input sanitization for English Name & Telugu Name
   document.addEventListener('DOMContentLoaded', () => {
@@ -1293,6 +1332,13 @@ function bindEvents() {
     const sessionToken = `ADMIN_${Date.now()}`;
     state.sessionToken = sessionToken;
     localStorage.setItem('vd_active_session_ADMIN', sessionToken);
+    try {
+      await dbHelper.pullFromCloud();
+      const activeSessions = await dbHelper.getSetting('activeSessions', {});
+      const nextSessions = activeSessions && typeof activeSessions === 'object' ? { ...activeSessions } : {};
+      nextSessions.ADMIN = sessionToken;
+      await dbHelper.setSetting('activeSessions', nextSessions);
+    } catch {}
     state.isAdmin = true;
     closeModal('pinModal');
     updateAdminUI();
