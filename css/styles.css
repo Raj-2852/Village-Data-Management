@@ -109,6 +109,27 @@ body {
   flex-wrap: wrap;
 }
 
+.live-datetime {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 0.3rem 0.65rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-footer {
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  padding: 0.85rem 1rem;
+  border-top: 1px solid var(--border-color);
+  margin-top: 1.5rem;
+}
+
 /* Container */
 .container {
   width: 100%;

@@ -198,6 +198,45 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 });
 
+if (typeof window !== 'undefined') {
+  // Live Date, Day & Digital Clock (HH:MM:SS) in top dashboard row
+  const updateLiveClock = () => {
+    const el = document.getElementById('liveDateTime');
+    if (!el) return;
+    const now = new Date();
+    const dayStr = now.toLocaleDateString('en-IN', { weekday: 'short' });
+    const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+    el.textContent = `${dayStr}, ${dateStr} • ${timeStr}`;
+  };
+  updateLiveClock();
+  setInterval(updateLiveClock, 1000);
+
+  // Live input sanitization for English Name & Telugu Name
+  document.addEventListener('DOMContentLoaded', () => {
+    const nameEnEl = document.getElementById('nameEnInput');
+    if (nameEnEl) {
+      nameEnEl.addEventListener('input', () => {
+        const cleaned = nameEnEl.value.replace(/[^A-Za-z\s]/g, '');
+        if (cleaned !== nameEnEl.value) {
+          nameEnEl.value = cleaned;
+          showToast('English Name: only letters (A–Z) and spaces allowed.', 'warning');
+        }
+      });
+    }
+    const nameTeEl = document.getElementById('nameTeInput');
+    if (nameTeEl) {
+      nameTeEl.addEventListener('input', () => {
+        const cleaned = nameTeEl.value.replace(/[^\u0C00-\u0C7F\s]/g, '');
+        if (cleaned !== nameTeEl.value) {
+          nameTeEl.value = cleaned;
+          showToast('Telugu Name: only Telugu letters and spaces allowed.', 'warning');
+        }
+      });
+    }
+  });
+}
+
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -2362,6 +2401,22 @@ async function saveMember(e) {
   e.preventDefault();
   const mode = document.getElementById('memberMode').value;
   const editId = document.getElementById('editMemberId').value;
+
+  // Strict Name Validation (English: A-Z & spaces only; Telugu: Telugu script & spaces only)
+  const nameEnVal = (document.getElementById('nameEnInput')?.value || '').trim();
+  const nameTeVal = (document.getElementById('nameTeInput')?.value || '').trim();
+  if (nameEnVal && !/^[A-Za-z\s]+$/.test(nameEnVal)) {
+    showToast('English Name must contain only English letters (A–Z) and spaces.', 'error');
+    const el = document.getElementById('nameEnInput');
+    if (el) el.focus();
+    return;
+  }
+  if (nameTeVal && !/^[\u0C00-\u0C7F\s]+$/.test(nameTeVal)) {
+    showToast('Telugu Name must contain only Telugu letters and spaces.', 'error');
+    const el = document.getElementById('nameTeInput');
+    if (el) el.focus();
+    return;
+  }
 
   const aadhaar = document.getElementById('aadhaarInput').value.trim();
   const riceCard = document.getElementById('riceCardInput').value.trim();
