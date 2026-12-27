@@ -877,9 +877,21 @@ body.dark-mode .summary-grid > .summary-card:nth-child(6n+6) {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  background: #0f172a !important;
+  background-color: #0f172a !important;
+  overflow: hidden;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+.app-lock-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: -60%;
+  background-image: url('../assets/login-doodle.svg');
+  background-repeat: repeat;
+  background-size: 300px 300px;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 
 /* Lock background scroll & clicks while login screen is open (desktop & mobile) */
