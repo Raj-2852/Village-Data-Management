@@ -234,6 +234,28 @@ if (typeof window !== 'undefined') {
         }
       });
     }
+
+    // Show ST Subcaste <select> dropdown (same style as Panchayat) when ST is selected
+    const casteEl = document.getElementById('casteInput');
+    const subcasteEl = document.getElementById('subcasteInput');
+    const subcasteSelEl = document.getElementById('subcasteSelect');
+    if (casteEl && subcasteEl && subcasteSelEl) {
+      const syncStSubcasteList = () => {
+        if ((casteEl.value || '').toUpperCase() === 'ST') {
+          subcasteSelEl.classList.remove('hidden');
+          subcasteEl.classList.add('hidden');
+          if (subcasteEl.value) subcasteSelEl.value = subcasteEl.value;
+        } else {
+          subcasteSelEl.classList.add('hidden');
+          subcasteEl.classList.remove('hidden');
+        }
+      };
+      subcasteSelEl.addEventListener('change', () => {
+        subcasteEl.value = subcasteSelEl.value;
+      });
+      casteEl.addEventListener('change', syncStSubcasteList);
+      syncStSubcasteList();
+    }
   });
 }
 
@@ -2355,6 +2377,19 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
     document.getElementById('ageInput').value = calculateAge(memberToEdit.dob);
     document.getElementById('casteInput').value = memberToEdit.caste || '';
     document.getElementById('subcasteInput').value = memberToEdit.subcaste || '';
+    const casteElEdit = document.getElementById('casteInput');
+    const subSelEdit = document.getElementById('subcasteSelect');
+    const subInpEdit = document.getElementById('subcasteInput');
+    if (casteElEdit && subSelEdit && subInpEdit) {
+      if ((casteElEdit.value || '').toUpperCase() === 'ST') {
+        subSelEdit.classList.remove('hidden');
+        subInpEdit.classList.add('hidden');
+        subSelEdit.value = memberToEdit.subcaste || '';
+      } else {
+        subSelEdit.classList.add('hidden');
+        subInpEdit.classList.remove('hidden');
+      }
+    }
     document.getElementById('riceCardInput').value = memberToEdit.riceCard || '';
     document.getElementById('aadhaarInput').value = memberToEdit.aadhaar || '';
     document.getElementById('jobCardInput').value = memberToEdit.jobCard || '';
