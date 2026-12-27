@@ -537,6 +537,10 @@ function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   el.classList.remove('hidden');
+  if (id === 'printPreviewModal' && typeof window.buildPrintMaskBar === 'function') {
+    window.buildPrintMaskBar();
+    if (typeof window.applyColumnVisibility === 'function') window.applyColumnVisibility();
+  }
   const existingIdx = modalStack.indexOf(id);
   if (existingIdx !== -1) modalStack.splice(existingIdx, 1);
   modalStack.push(id);
@@ -2089,6 +2093,7 @@ function bindEvents() {
     const bar = document.getElementById('printMaskBar');
     const mainTable = document.querySelector('#tableViewContainer table');
     if (!bar || !mainTable) return;
+    bar.style.display = 'flex';
     const headers = Array.from(mainTable.querySelectorAll('thead th'))
       .map((th) => (th.textContent || '').trim())
       .filter((label) => label && !/^actions?$/i.test(label));
@@ -2108,6 +2113,8 @@ function bindEvents() {
       });
     });
   }
+
+  window.buildPrintMaskBar = buildPrintMaskBar;
 
   function buildColumnsChecklist() {
     const checklist = document.getElementById('columnsChecklist');
