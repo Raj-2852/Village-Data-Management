@@ -2034,15 +2034,27 @@ function bindEvents() {
     return 'X'.repeat(s.length - 3) + s.slice(-3);
   }
 
+  const normalizeColLabel = (s) =>
+    (s || '')
+      .toLowerCase()
+      .replace(/\s*\*\s*/g, '')
+      .replace(/\s*\(auto\)\s*/gi, '')
+      .replace(/\s*\(ఆటో\)\s*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   function applyMaskedColumnsToTable(table, maskedSet) {
     if (!table) return;
     const headers = Array.from(table.querySelectorAll('thead th'));
     if (headers.length === 0) return;
+    const normalizedMasked = new Set(Array.from(maskedSet).map(normalizeColLabel));
     headers.forEach((th, idx) => {
-      const label = (th.textContent || '').trim();
-      const shouldMask = label && maskedSet.has(label);
+      const label = normalizeColLabel(th.textContent);
+      const shouldMask = label && normalizedMasked.has(label);
       th.classList.remove('col-hidden');
       table.querySelectorAll('tbody tr').forEach((tr) => {
+        // Skip family group header rows (single td with colspan)
+        if (tr.classList.contains('print-family-row') || tr.children.length < headers.length) return;
         const tds = tr.querySelectorAll('td');
         const td = tds[idx];
         if (!td) return;
