@@ -1681,7 +1681,47 @@ function bindEvents() {
     document.getElementById('ageInput').value = calculateAge(e.target.value);
   });
 
-  // Auto-uppercase & Auto-translate Name (English) -> పేరు (Telugu) via Google Translate
+  // Offline phonetic English -> Telugu transliterator (fallback when offline/API blocked)
+  function offlineEnToTe(input) {
+    const words = String(input || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const vowels = { aa: 'ఆ', ii: 'ఈ', ee: 'ఈ', uu: 'ఊ', oo: 'ఊ', ai: 'ఐ', au: 'ఔ', ou: 'ఔ', a: 'అ', i: 'ఇ', u: 'ఉ', e: 'ఎ', o: 'ఒ' };
+    const matras = { aa: 'ా', ii: 'ీ', ee: 'ీ', uu: 'ూ', oo: 'ూ', ai: 'ై', au: 'ౌ', ou: 'ౌ', a: '', i: 'ి', u: 'ు', e: 'ె', o: 'ొ' };
+    const cons = {
+      ksh: 'క్ష', kh: 'ఖ', gh: 'ఘ', ch: 'చ', jh: 'ఝ', th: 'థ', dh: 'ధ', ph: 'ఫ', bh: 'భ', sh: 'శ',
+      k: 'క', g: 'గ', c: 'క', j: 'జ', t: 'ట', d: 'డ', n: 'న', p: 'ప', f: 'ఫ', b: 'బ', m: 'మ',
+      y: 'య', r: 'ర', l: 'ల', v: 'వ', w: 'వ', s: 'స', h: 'హ', z: 'జ', q: 'క', x: 'క్స్'
+    };
+    const cKeys = Object.keys(cons).sort((a, b) => b.length - a.length);
+    const vKeys = Object.keys(vowels).sort((a, b) => b.length - a.length);
+    return words.map((w) => {
+      let out = '', i = 0;
+      while (i < w.length) {
+        const ck = cKeys.find((k) => w.startsWith(k, i));
+        if (ck) {
+          out += cons[ck];
+          i += ck.length;
+          const mk = vKeys.find((k) => w.startsWith(k, i));
+          if (mk) {
+            out += matras[mk];
+            i += mk.length;
+          } else if (i < w.length) {
+            out += '్';
+          }
+          continue;
+        }
+        const vk = vKeys.find((k) => w.startsWith(k, i));
+        if (vk) {
+          out += vowels[vk];
+          i += vk.length;
+          continue;
+        }
+        i += 1;
+      }
+      return out;
+    }).join(' ');
+  }
+
+  // Auto-uppercase & Auto-transliterate Name (English) -> పేరు (Telugu) online + offline
   let translateTimer = null;
   document.getElementById('nameEnInput').addEventListener('input', (e) => {
     const start = e.target.selectionStart;
@@ -1695,16 +1735,27 @@ function bindEvents() {
       document.getElementById('nameTeInput').value = '';
       return;
     }
+    const lowerText = text.toLowerCase();
     translateTimer = setTimeout(async () => {
-      try {
-        const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=te&dt=t&q=${encodeURIComponent(text)}`);
-        const data = await res.json();
-        if (Array.isArray(data) && Array.isArray(data[0])) {
-          const translated = data[0].map((part) => part[0]).join('');
-          if (translated) document.getElementById('nameTeInput').value = translated;
-        }
-      } catch (_) {}
-    }, 400);
+      const teEl = document.getElementById('nameTeInput');
+      if (!teEl) return;
+      if (navigator.onLine) {
+        try {
+          const res = await fetch(`https://inputtools.google.com/request?text=${encodeURIComponent(lowerText)}&itc=te-t-i0-und&num=1&cp=0&cs=1&ie=utf-8&oe=utf-8&app=demopage`);
+          const data = await res.json();
+          if (Array.isArray(data) && data[0] === 'SUCCESS' && Array.isArray(data[1])) {
+            const converted = data[1].map((part) => (part[1] && part[1][0]) || part[0]).join(' ');
+            if (converted) {
+              teEl.value = converted;
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+      // Offline or API failure fallback
+      const offline = offlineEnToTe(lowerText);
+      if (offline) teEl.value = offline;
+    }, 250);
   });
 
   // Save Member Form
