@@ -2649,12 +2649,22 @@ async function _saveMemberInner(e) {
   if (addFamBtn) addFamBtn.classList.add('hidden');
 
   if (mode === 'new_family') {
-    villageId = document.getElementById('modalVillageSelect').value;
+    villageId = document.getElementById('modalVillageSelect').value || (state.villageOperator ? state.villageOperator.villageId : '');
     const village = state.villages.find((v) => v.id === villageId);
-    const existingFamilies = new Set(
-      state.members.filter((m) => m.villageId === villageId).map((m) => m.familyId)
-    );
-    familyId = `${village.code}-F${String(existingFamilies.size + 1).padStart(3, '0')}`;
+    if (!village) {
+      showToast('Please select a valid village.', 'error');
+      return;
+    }
+    // Use max existing numeric suffix + 1 so deleted families never cause ID collision with existing households
+    const prefix = `${village.code}-F`;
+    let maxNum = 0;
+    state.members
+      .filter((m) => m.villageId === villageId && typeof m.familyId === 'string' && m.familyId.startsWith(prefix))
+      .forEach((m) => {
+        const num = parseInt(m.familyId.slice(prefix.length), 10);
+        if (!Number.isNaN(num) && num > maxNum) maxNum = num;
+      });
+    familyId = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
   } else if (mode === 'add_member') {
     const rawFamInput = document.getElementById('modalFamilySearch').value.trim();
     familyId = rawFamInput.split(' — ')[0].trim();
