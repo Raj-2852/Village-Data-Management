@@ -3021,10 +3021,10 @@ async function _saveMemberInner(e) {
     if (aadhaarEl) aadhaarEl.focus();
     return;
   }
-  const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId && m.familyId !== familyId);
+  let villageId, familyId;
+  const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId && (!familyId || m.familyId !== familyId));
   if (dupRice) showToast('Warning: Duplicate Rice Card Number detected!', 'warning');
 
-  let villageId, familyId;
   const addFamBtn = document.getElementById('modalAddFamMemberBtn');
   if (addFamBtn) addFamBtn.classList.add('hidden');
 
