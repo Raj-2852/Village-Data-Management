@@ -894,6 +894,18 @@ body.dark-mode .summary-grid > .summary-card:nth-child(6n+6) {
   pointer-events: none;
 }
 
+/* Lock background scroll whenever any modal/popup is open */
+html:has(.modal:not(.hidden)),
+body:has(.modal:not(.hidden)) {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+.modal-content,
+.modal-body {
+  overscroll-behavior: contain;
+}
+
 /* Lock background scroll & clicks while login screen is open (desktop & mobile) */
 html:has(#appLockOverlay:not(.hidden)),
 body:has(#appLockOverlay:not(.hidden)) {
