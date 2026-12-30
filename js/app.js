@@ -2934,6 +2934,22 @@ window._applyMemberHeadDropdowns = function (familyId) {
           inp.value = sel.value;
           inp.classList.add('hidden');
           inp.style.display = 'none';
+          if (id === 'casteInput') {
+            const subVal = (head.subcaste || '').trim();
+            const subInp = document.getElementById('subcasteInput');
+            const subSel = document.getElementById('subcasteSelect');
+            if (subInp) subInp.value = subVal;
+            if (subSel) {
+              subSel.value = subVal;
+              if ((sel.value || '').toUpperCase() === 'ST') {
+                subSel.classList.remove('hidden');
+                if (subInp) subInp.classList.add('hidden');
+              } else {
+                subSel.classList.add('hidden');
+                if (subInp) subInp.classList.remove('hidden');
+              }
+            }
+          }
         }
       });
     }
@@ -2943,6 +2959,22 @@ window._applyMemberHeadDropdowns = function (familyId) {
       inp.value = val;
       inp.classList.add('hidden');
       inp.style.display = 'none';
+      if (id === 'casteInput') {
+        const subVal = (head.subcaste || '').trim();
+        const subInp = document.getElementById('subcasteInput');
+        const subSel = document.getElementById('subcasteSelect');
+        if (subInp) subInp.value = subVal;
+        if (subSel) {
+          subSel.value = subVal;
+          if ((val || '').toUpperCase() === 'ST') {
+            subSel.classList.remove('hidden');
+            if (subInp) subInp.classList.add('hidden');
+          } else {
+            subSel.classList.add('hidden');
+            if (subInp) subInp.classList.remove('hidden');
+          }
+        }
+      }
     } else {
       sel.value = '__MANUAL__';
       inp.classList.remove('hidden');
