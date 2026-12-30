@@ -1,4 +1,4 @@
-const CACHE_NAME = 'village-data-v18';
+const CACHE_NAME = 'village-data-v19';
 const ASSETS = [
   './',
   './index.html',

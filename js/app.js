@@ -3065,9 +3065,33 @@ async function _saveMemberInner(e) {
   if (editId) {
     const idx = state.members.findIndex((m) => m.id === editId);
     state.members[idx] = memberData;
-    showToast('Member updated successfully');
   } else {
     state.members.push(memberData);
+  }
+
+  // When Head of Family is updated, automatically sync Rice Card, Job Card & Mobile to all other members in the same household
+  if (memberData.relation === 'Head') {
+    const toSync = [];
+    state.members.forEach((m, i) => {
+      if (m.familyId === memberData.familyId && m.id !== memberData.id) {
+        if (m.riceCard !== memberData.riceCard || m.jobCard !== memberData.jobCard || m.mobile !== memberData.mobile) {
+          const updated = {
+            ...m,
+            riceCard: memberData.riceCard,
+            jobCard: memberData.jobCard,
+            mobile: memberData.mobile
+          };
+          state.members[i] = updated;
+          toSync.push(dbHelper.put('members', updated));
+        }
+      }
+    });
+    if (toSync.length > 0) await Promise.all(toSync);
+  }
+
+  if (editId) {
+    showToast('Member updated successfully');
+  } else {
     showToast(`Saved under ${familyId}`);
   }
 
