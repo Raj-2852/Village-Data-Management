@@ -2782,6 +2782,7 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
   });
 
   if (mode === 'new_family') {
+    if (typeof window._hideHeadDropdowns === 'function') window._hideHeadDropdowns();
     document.getElementById('memberModalTitle').textContent = t('addNewFamily', state.lang);
     vGroup.classList.remove('hidden');
     fGroup.classList.add('hidden');
@@ -3047,6 +3048,7 @@ async function _saveMemberInner(e) {
   });
 
   if (mode === 'new_family') {
+    if (typeof window._hideHeadDropdowns === 'function') window._hideHeadDropdowns();
     villageId = document.getElementById('modalVillageSelect').value || (state.villageOperator ? state.villageOperator.villageId : '');
     const village = state.villages.find((v) => v.id === villageId);
     if (!village) {
