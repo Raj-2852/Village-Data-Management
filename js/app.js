@@ -2887,7 +2887,7 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
 }
 
 window._hideHeadDropdowns = function () {
-  ['riceCardInput', 'jobCardInput', 'mobileInput'].forEach((id) => {
+  ['riceCardInput', 'jobCardInput', 'mobileInput', 'casteInput'].forEach((id) => {
     const sel = document.getElementById(`${id}_headSel`);
     if (sel) sel.classList.add('hidden');
     const inp = document.getElementById(id);
@@ -2908,7 +2908,8 @@ window._applyMemberHeadDropdowns = function (familyId) {
   [
     { id: 'riceCardInput', val: (head.riceCard || '').trim(), label: 'Ration Card' },
     { id: 'jobCardInput', val: (head.jobCard || '').trim(), label: 'Job Card' },
-    { id: 'mobileInput', val: (head.mobile || '').trim(), label: 'Mobile' }
+    { id: 'mobileInput', val: (head.mobile || '').trim(), label: 'Mobile' },
+    { id: 'casteInput', val: (head.caste || '').trim(), label: 'Caste' }
   ].forEach(({ id, val, label }) => {
     const inp = document.getElementById(id);
     if (!inp || !val) return;
