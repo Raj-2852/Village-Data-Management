@@ -2933,6 +2933,13 @@ window._applyMemberHeadDropdowns = function (familyId) {
           inp.value = sel.value;
           inp.classList.add('hidden');
           inp.style.display = 'none';
+          if (id === 'casteInput') {
+            const subSel = document.getElementById('subcasteSelect');
+            const subInp = document.getElementById('subcasteInput');
+            if (subInp) subInp.value = (head.subcaste || '').trim();
+            if (subSel) { subSel.classList.add('hidden'); subSel.style.display = 'none'; }
+            if (subInp) { subInp.classList.add('hidden'); subInp.style.display = 'none'; }
+          }
         }
       });
     }
@@ -2942,6 +2949,13 @@ window._applyMemberHeadDropdowns = function (familyId) {
       inp.value = val;
       inp.classList.add('hidden');
       inp.style.display = 'none';
+      if (id === 'casteInput') {
+        const subSel = document.getElementById('subcasteSelect');
+        const subInp = document.getElementById('subcasteInput');
+        if (subInp) subInp.value = (head.subcaste || '').trim();
+        if (subSel) { subSel.classList.add('hidden'); subSel.style.display = 'none'; }
+        if (subInp) { subInp.classList.add('hidden'); subInp.style.display = 'none'; }
+      }
     } else {
       sel.value = '__MANUAL__';
       inp.classList.remove('hidden');
@@ -3007,10 +3021,15 @@ async function _saveMemberInner(e) {
   const aadhaar = document.getElementById('aadhaarInput').value.trim();
   const riceCard = document.getElementById('riceCardInput').value.trim();
 
-  // Duplicate check (block duplicate Aadhaar for all users)
+  // Duplicate check across DIFFERENT households (same household members allowed to share card numbers)
+  const effectiveFamId = mode === 'edit'
+    ? (state.members.find((m) => m.id === editId)?.familyId || '')
+    : (mode === 'add_member'
+        ? (document.getElementById('modalFamilySearch').value.trim().split(' — ')[0].trim())
+        : '');
   const cleanAadhaar = aadhaar.replace(/\D/g, '');
   const dupAadhaarMember = cleanAadhaar
-    ? state.members.find((m) => (m.aadhaar || '').replace(/\D/g, '') === cleanAadhaar && m.id !== editId)
+    ? state.members.find((m) => (m.aadhaar || '').replace(/\D/g, '') === cleanAadhaar && m.id !== editId && (!effectiveFamId || m.familyId !== effectiveFamId))
     : null;
   if (dupAadhaarMember) {
     showToast(
@@ -3022,8 +3041,11 @@ async function _saveMemberInner(e) {
     return;
   }
   let villageId, familyId;
-  const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId && (!familyId || m.familyId !== familyId));
-  if (dupRice) showToast('Warning: Duplicate Rice Card Number detected!', 'warning');
+  const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId && (!effectiveFamId || m.familyId !== effectiveFamId));
+  if (dupRice) showToast('Warning: Duplicate Rice Card Number detected in another household!', 'warning');
+  const jobCardVal = (document.getElementById('jobCardInput')?.value || '').trim();
+  const dupJob = jobCardVal && state.members.some((m) => m.jobCard === jobCardVal && m.id !== editId && (!effectiveFamId || m.familyId !== effectiveFamId));
+  if (dupJob) showToast('Warning: Duplicate Job Card Number detected in another household!', 'warning');
 
   const addFamBtn = document.getElementById('modalAddFamMemberBtn');
   if (addFamBtn) addFamBtn.classList.add('hidden');
