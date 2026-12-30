@@ -2934,7 +2934,8 @@ window._hideHeadDropdowns = function () {
 window._applyMemberHeadDropdowns = function (familyId) {
   window._hideHeadDropdowns();
   if (!familyId) return;
-  const head = state.members.find((m) => m.familyId === familyId && m.relation === 'Head');
+  const head = state.members.find((m) => m.familyId === familyId && m.relation === 'Head')
+    || state.members.find((m) => m.familyId === familyId);
   if (!head) return;
   [
     { id: 'riceCardInput', val: (head.riceCard || '').trim(), label: 'Ration Card' },
@@ -2971,9 +2972,11 @@ window._applyMemberHeadDropdowns = function (familyId) {
       sel.value = val;
       inp.value = val;
       inp.classList.add('hidden');
+      inp.style.display = 'none';
     } else {
       sel.value = '__MANUAL__';
       inp.classList.remove('hidden');
+      inp.style.display = 'block';
     }
     sel.classList.remove('hidden');
   });
