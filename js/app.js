@@ -101,16 +101,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('villageOpLoginForm').classList.remove('hidden');
     document.getElementById('villageOpCreateForm').classList.add('hidden');
     document.getElementById('villageOpLoginForm').reset();
-
-    const vSel = document.getElementById('voLoginVillageSelect');
-    vSel.innerHTML = state.villages.map((v) => `<option value="${v.id}">${v.name} (${v.code})</option>`).join('');
-    const updateLoginId = () => {
-      const v = state.villages.find((vil) => vil.id === vSel.value);
-      document.getElementById('voLoginIdInput').value = v ? `VO-${v.code}` : '';
-    };
-    vSel.onchange = updateLoginId;
-    updateLoginId();
     openModal('villageOpModal');
+    setTimeout(() => document.getElementById('voLoginIdInput')?.focus(), 80);
   });
 
   document.getElementById('openAddVillageOpBtn').addEventListener('click', () => {
@@ -123,14 +115,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('villageOpCreateForm').classList.remove('hidden');
     document.getElementById('villageOpCreateForm').reset();
 
+    const vFields = document.getElementById('voCreateVillageFields');
     const vSel = document.getElementById('voVillageSelect');
-    vSel.innerHTML = state.villages.map((v) => `<option value="${v.id}">${v.name} (${v.code})</option>`).join('');
+    const pinInp = document.getElementById('voMainPinInput');
+    if (vFields) vFields.classList.add('hidden');
+    if (vSel) vSel.innerHTML = '';
+    document.getElementById('voCreateIdInput').value = '';
     const updateAutoId = () => {
       const v = state.villages.find((vil) => vil.id === vSel.value);
       document.getElementById('voCreateIdInput').value = v ? `VO-${v.code}` : '';
     };
     vSel.onchange = updateAutoId;
-    updateAutoId();
+    if (pinInp) {
+      pinInp.oninput = () => {
+        if (pinInp.value.trim() === state.adminPin) {
+          vSel.innerHTML = state.villages.map((v) => `<option value="${v.id}">${v.name} (${v.code})</option>`).join('');
+          if (vFields) vFields.classList.remove('hidden');
+          updateAutoId();
+        } else {
+          if (vFields) vFields.classList.add('hidden');
+          vSel.innerHTML = '';
+          document.getElementById('voCreateIdInput').value = '';
+          if (pinInp.value.trim().length >= 4) {
+            showToast('Wrong Admin PIN', 'error');
+          }
+        }
+      };
+    }
     openModal('villageOpModal');
   });
 
@@ -138,7 +149,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     const mainPin = document.getElementById('voMainPinInput').value.trim();
     if (mainPin !== state.adminPin) {
-      showToast('Admin PIN incorrect!', 'error');
+      const vFields = document.getElementById('voCreateVillageFields');
+      if (vFields) vFields.classList.add('hidden');
+      showToast('Wrong Admin PIN', 'error');
       return;
     }
     const villageId = document.getElementById('voVillageSelect').value;
@@ -165,42 +178,94 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('villageOpLoginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const loginBtn = e.target.querySelector('button[type="submit"]');
+    const origBtnText = loginBtn ? loginBtn.textContent : 'Login';
+    if (loginBtn) {
+      loginBtn.disabled = true;
+      loginBtn.textContent = '⏳ Verifying...';
+    }
     const opId = document.getElementById('voLoginIdInput').value.trim();
     const pass = document.getElementById('voLoginPassInput').value.trim();
-    await dbHelper.pullFromCloud();
-    const rawOps = await dbHelper.getSetting('villageOperators', []);
-    const ops = Array.isArray(rawOps) ? rawOps : [];
-    const opExists = ops.find((o) => o.id.toLowerCase() === opId.toLowerCase());
-    if (!opExists) {
-      showToast('This village does not exist with User!', 'error');
-      return;
-    }
-    if (opExists.password !== pass) {
-      showToast('Password or PIN is incorrect!', 'error');
-      return;
-    }
-    if (opExists.paused) {
-      showToast('Your login ID is paused by Admin. Please contact Admin.', 'error');
-      return;
-    }
-    const found = opExists;
-    const sessionToken = `${found.id}_${Date.now()}`;
-    state.sessionToken = sessionToken;
-    localStorage.setItem(`vd_active_session_${found.id}`, sessionToken);
     try {
-      const activeSessions = await dbHelper.getSetting('activeSessions', {});
-      const nextSessions = activeSessions && typeof activeSessions === 'object' ? { ...activeSessions } : {};
-      nextSessions[found.id] = sessionToken;
-      await dbHelper.setSetting('activeSessions', nextSessions);
-    } catch {}
-    state.villageOperator = found;
-    state.isAdmin = false;
-    state.selectedVillageId = found.villageId;
-    closeModal('villageOpModal');
-    appLockOverlay.classList.add('hidden');
-    updateAdminUI();
-    renderAll();
-    showToast('Logged Successfully!');
+      const pulled = await dbHelper.pullFromCloud();
+      if (!pulled && !navigator.onLine) {
+        showToast('Connection error. Please check your internet and try again.', 'error');
+        return;
+      }
+      const rawOps = await dbHelper.getSetting('villageOperators', []);
+      const ops = Array.isArray(rawOps) ? rawOps : [];
+      const opExists = ops.find((o) => o.id.toLowerCase() === opId.toLowerCase());
+      if (!opExists) {
+        showToast('This village does not exist with User!', 'error');
+        return;
+      }
+      if (opExists.locked) {
+        showToast('Your account is locked. Please contact the administrator.', 'error');
+        return;
+      }
+      if (opExists.password !== pass) {
+        opExists.failedAttempts = (Number(opExists.failedAttempts) || 0) + 1;
+        if (opExists.failedAttempts >= 5) {
+          opExists.locked = true;
+          await dbHelper.setSetting('villageOperators', ops);
+          showToast('Your account is locked. Please contact the administrator.', 'error');
+        } else {
+          await dbHelper.setSetting('villageOperators', ops);
+          showToast(`Password incorrect! (${5 - opExists.failedAttempts} attempts left)`, 'error');
+        }
+        return;
+      }
+      if (opExists.failedAttempts) {
+        opExists.failedAttempts = 0;
+        await dbHelper.setSetting('villageOperators', ops);
+      }
+      if (window.vdSecurity && typeof window.vdSecurity.verifyOperatorLoginSecurity === 'function') {
+        const sec = await window.vdSecurity.verifyOperatorLoginSecurity(opExists);
+        if (!sec.allowed) {
+          const msg = sec.message && sec.message.includes('away')
+            ? 'Unauthorized Location. Login Not Allowed.'
+            : (sec.message || 'Unauthorized Location. Login Not Allowed.');
+          showToast(msg, 'error');
+          return;
+        }
+        if (sec.deviceId) {
+          const devs = Array.isArray(opExists.registeredDevices) ? opExists.registeredDevices : [];
+          if (!devs.includes(sec.deviceId)) {
+            opExists.registeredDevices = [...devs, sec.deviceId];
+            await dbHelper.setSetting('villageOperators', ops);
+          }
+        }
+      }
+      if (opExists.paused) {
+        showToast('Your login ID is paused by Admin. Please contact Admin.', 'error');
+        return;
+      }
+      const found = opExists;
+      const sessionToken = `${found.id}_${Date.now()}`;
+      state.sessionToken = sessionToken;
+      localStorage.setItem(`vd_active_session_${found.id}`, sessionToken);
+      try {
+        const activeSessions = await dbHelper.getSetting('activeSessions', {});
+        const nextSessions = activeSessions && typeof activeSessions === 'object' ? { ...activeSessions } : {};
+        nextSessions[found.id] = sessionToken;
+        await dbHelper.setSetting('activeSessions', nextSessions);
+      } catch {}
+      state.villageOperator = found;
+      state.isAdmin = false;
+      state.selectedVillageId = found.villageId;
+      closeModal('villageOpModal');
+      appLockOverlay.classList.add('hidden');
+      updateAdminUI();
+      renderAll();
+      showToast('Logged Successfully!');
+    } catch (err) {
+      showToast('Connection error. Please check your internet and try again.', 'error');
+    } finally {
+      if (loginBtn) {
+        loginBtn.disabled = false;
+        loginBtn.textContent = origBtnText;
+      }
+    }
   });
 });
 
@@ -308,6 +373,38 @@ if (typeof window !== 'undefined') {
           setTimeout(syncFromNative, 0);
         };
       }
+    }
+
+    // Sync Education & Remarks dropdowns strictly for Add Family Member mode (hidden for new_family)
+    const eduSelInit = document.getElementById('educationSelect');
+    const eduInpInit = document.getElementById('educationInput');
+    const remSelInit = document.getElementById('remarksSelect');
+    const remInpInit = document.getElementById('remarksInput');
+    if (eduSelInit && eduInpInit) {
+      eduSelInit.addEventListener('change', () => {
+        if (eduSelInit.value === 'Any Other') {
+          eduInpInit.classList.remove('hidden');
+          eduInpInit.value = '';
+          eduInpInit.placeholder = 'Enter custom education...';
+          eduInpInit.focus();
+        } else {
+          eduInpInit.value = eduSelInit.value;
+          eduInpInit.classList.add('hidden');
+        }
+      });
+    }
+    if (remSelInit && remInpInit) {
+      remSelInit.addEventListener('change', () => {
+        if (remSelInit.value === 'Any Other') {
+          remInpInit.classList.remove('hidden');
+          remInpInit.value = '';
+          remInpInit.placeholder = 'Enter custom remarks...';
+          remInpInit.focus();
+        } else {
+          remInpInit.value = remSelInit.value;
+          remInpInit.classList.add('hidden');
+        }
+      });
     }
 
     // Show ST Subcaste <select> dropdown (same style as Panchayat) when ST is selected
@@ -2068,28 +2165,53 @@ function bindEvents() {
       const vText = v ? `${v.name} ${v.code}`.toLowerCase() : '';
       return op.id.toLowerCase().includes(searchQ) || vText.includes(searchQ);
     });
+    const bulkBar = `<div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="bulkSetOpsPaused(false)">▶ Resume All</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="bulkSetOpsPaused(true)">⏸ Pause All</button>
+    </div>`;
     const html = filteredOps.length === 0
       ? '<span class="text-sm text-muted">No matching Village Operators found.</span>'
-      : filteredOps.map((op) => {
+      : bulkBar + filteredOps.map((op) => {
           const v = state.villages.find((vil) => vil.id === op.villageId);
           const vName = v ? `${v.name} (${v.code})` : op.villageId;
-          return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; padding:0.45rem 0.6rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-input);">
-            <div><strong class="text-sm">${op.id}</strong> <span class="text-muted text-sm">— ${vName}</span></div>
-            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-              <label style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.78rem; cursor:pointer; user-select:none;" title="Allow editing added families">
+          const devCount = Array.isArray(op.registeredDevices) ? op.registeredDevices.length : 0;
+          const maxDev = Number(op.maxDevices) || 1;
+          const bypassActive = op.tempLocationUntil && Number(op.tempLocationUntil) > Date.now();
+          return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; padding:0.55rem 0.65rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-input);">
+            <div>
+              <strong class="text-sm">${op.id}</strong> <span class="text-muted text-sm">— ${vName}</span>
+              <div class="text-muted" style="font-size:0.72rem;">
+                Devices: ${devCount}/${maxDev} | Radius: ${Number(op.radiusMeters) || 200}m${bypassActive ? ' | 🕒 24h Bypass Active' : ''}${op.locked ? ' | <span style="color:#dc2626;font-weight:700;">🔒 LOCKED</span>' : ''}
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:0.25rem; font-size:0.76rem;" title="Max allowed devices">
+                Max Dev:
+                <input type="number" min="1" max="50" value="${maxDev}" style="width:46px; padding:0.15rem 0.3rem; border-radius:6px; border:1px solid var(--border-color);" onchange="setVillageOpMaxDevices('${op.id}', this.value)" />
+              </label>
+              <label style="display:inline-flex; align-items:center; gap:0.3rem; font-size:0.76rem; cursor:pointer; user-select:none;" title="Allow editing added families">
                 <input type="checkbox" ${op.canEditFamily ? 'checked' : ''} onchange="toggleVillageOpEdit('${op.id}', this.checked)" />
-                Edit Family
+                Edit
               </label>
-              <label style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.78rem; cursor:pointer; user-select:none; color:${op.paused ? '#dc2626' : 'inherit'};" title="Pause or allow this operator login">
+              <label style="display:inline-flex; align-items:center; gap:0.3rem; font-size:0.76rem; cursor:pointer; user-select:none; color:${op.paused ? '#dc2626' : 'inherit'};" title="Pause or allow this operator login">
                 <input type="checkbox" ${op.paused ? 'checked' : ''} onchange="toggleVillageOpPause('${op.id}', this.checked)" />
-                ${op.paused ? '⏸️ Paused' : 'Pause'}
+                ${op.paused ? 'Paused' : 'Pause'}
               </label>
+              <button type="button" class="btn btn-outline btn-sm" onclick="toggleVillageOpLock('${op.id}', ${op.locked ? 'false' : 'true'})">${op.locked ? '🔓 Unlock' : '🔒 Lock'}</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="configureVillageOpLocation('${op.id}')">📍 Location</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="grantVillageOpTempLocation('${op.id}')">🕒 24h Any Loc</button>
+              <span class="temp-loc-timer text-sm" data-until="${op.tempLocationUntil || 0}" style="font-variant-numeric:tabular-nums; font-weight:600; color:${bypassActive ? '#10b981' : 'var(--text-muted)'};">${bypassActive ? 'Active' : (op.tempLocationUntil ? 'Expired' : 'Inactive')}</span>
+              ${bypassActive ? `<button type="button" class="btn btn-outline btn-sm" onclick="revokeVillageOpTempLocation('${op.id}')">✕ Revoke</button>` : ''}
               <button type="button" class="btn btn-outline btn-sm" onclick="resetVillageOpPass('${op.id}')">🔑 Reset Pass</button>
             </div>
           </div>`;
         }).join('');
     containers.forEach((c) => { c.innerHTML = html; });
   };
+
+  document.getElementById('adminTopAddOpBtn')?.addEventListener('click', () => {
+    document.getElementById('openAddVillageOpBtn')?.click();
+  });
 
   document.getElementById('manageOpsBtn').addEventListener('click', () => {
     const sInp = document.getElementById('voSearchInput');
@@ -2116,6 +2238,99 @@ function bindEvents() {
     }
     showToast(`Edit family permission ${enabled ? 'enabled' : 'disabled'} for ${opId}`);
   };
+
+  window.bulkSetOpsPaused = async (paused) => {
+    if (window.vdSecurity) await window.vdSecurity.setAllOperatorsPaused(paused);
+    renderVillageOpsManager();
+    showToast(paused ? 'All operators paused' : 'All operators resumed', paused ? 'warning' : 'success');
+  };
+
+  window.toggleVillageOpLock = async (opId, locked) => {
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const target = ops.find((o) => o.id === opId);
+    if (!target) return;
+    target.locked = Boolean(locked);
+    if (!locked) target.failedAttempts = 0;
+    await dbHelper.setSetting('villageOperators', ops);
+    localStorage.setItem('vd_ops_updated', String(Date.now()));
+    renderVillageOpsManager();
+    showToast(`Operator ${opId} ${locked ? 'locked' : 'unlocked'}`, locked ? 'warning' : 'success');
+  };
+
+  window.setVillageOpMaxDevices = async (opId, val) => {
+    const n = Math.max(1, parseInt(val, 10) || 1);
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const target = ops.find((o) => o.id === opId);
+    if (!target) return;
+    target.maxDevices = n;
+    await dbHelper.setSetting('villageOperators', ops);
+    renderVillageOpsManager();
+    showToast(`Device limit set to ${n} for ${opId}`);
+  };
+
+  window.configureVillageOpLocation = async (opId) => {
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const target = ops.find((o) => o.id === opId);
+    if (!target) return;
+    const latStr = prompt(`Village Latitude for ${opId}:`, target.villageLat ?? '');
+    if (latStr === null) return;
+    const lngStr = prompt(`Village Longitude for ${opId}:`, target.villageLng ?? '');
+    if (lngStr === null) return;
+    const radStr = prompt(`Allowed Radius in metres (default 200):`, target.radiusMeters ?? 200);
+    if (radStr === null) return;
+    const lat = parseFloat(latStr);
+    const lng = parseFloat(lngStr);
+    const rad = Math.max(10, parseInt(radStr, 10) || 200);
+    if (Number.isNaN(lat) || Number.isNaN(lng)) {
+      showToast('Invalid latitude or longitude', 'error');
+      return;
+    }
+    target.villageLat = lat;
+    target.villageLng = lng;
+    target.radiusMeters = rad;
+    await dbHelper.setSetting('villageOperators', ops);
+    renderVillageOpsManager();
+    showToast(`Location (${lat.toFixed(4)}, ${lng.toFixed(4)}, ${rad}m) saved for ${opId}`);
+  };
+
+  window.grantVillageOpTempLocation = async (opId) => {
+    if (window.vdSecurity && await window.vdSecurity.grantTempLocationBypass(opId, 24)) {
+      renderVillageOpsManager();
+      showToast(`24-hour temporary location access granted for ${opId}`);
+    }
+  };
+
+  window.revokeVillageOpTempLocation = async (opId) => {
+    if (window.vdSecurity && await window.vdSecurity.revokeTempLocationBypass(opId)) {
+      renderVillageOpsManager();
+      showToast(`Temporary location access revoked for ${opId}`, 'warning');
+    }
+  };
+
+  if (!window._tempLocTimerInterval) {
+    window._tempLocTimerInterval = setInterval(() => {
+      const now = Date.now();
+      document.querySelectorAll('.temp-loc-timer').forEach((el) => {
+        const until = Number(el.getAttribute('data-until')) || 0;
+        if (!until) {
+          el.textContent = 'Inactive';
+          el.style.color = 'var(--text-muted)';
+          return;
+        }
+        const diff = until - now;
+        if (diff <= 0) {
+          el.textContent = 'Expired';
+          el.style.color = '#dc2626';
+          return;
+        }
+        const hrs = String(Math.floor(diff / 3600000)).padStart(2, '0');
+        const mins = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+        const secs = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+        el.textContent = `Active (${hrs}:${mins}:${secs})`;
+        el.style.color = '#10b981';
+      });
+    }, 1000);
+  }
 
   window.toggleVillageOpPause = async (opId, paused) => {
     const ops = await dbHelper.getSetting('villageOperators', []);
@@ -2544,6 +2759,24 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
   const addFamBtn = document.getElementById('modalAddFamMemberBtn');
   if (addFamBtn) addFamBtn.classList.add('hidden');
 
+  // Always show Education & Remarks dropdowns in new_family, add_member & edit modes
+  const eduSelReset = document.getElementById('educationSelect');
+  const eduInpReset = document.getElementById('educationInput');
+  const remSelReset = document.getElementById('remarksSelect');
+  const remInpReset = document.getElementById('remarksInput');
+  if (eduSelReset && eduInpReset) {
+    eduSelReset.classList.remove('hidden');
+    eduInpReset.classList.add('hidden');
+  }
+  if (remSelReset && remInpReset) {
+    remSelReset.classList.remove('hidden');
+    remInpReset.classList.add('hidden');
+  }
+  ['riceCardInput_headSel', 'jobCardInput_headSel', 'mobileInput_headSel'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+
   if (mode === 'new_family') {
     document.getElementById('memberModalTitle').textContent = t('addNewFamily', state.lang);
     vGroup.classList.remove('hidden');
@@ -2564,6 +2797,55 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
       fSearch.value = headName ? `${prefillFamilyId} — ${headName}` : prefillFamilyId;
     }
     document.getElementById('relationInput').value = 'Wife';
+    // Show Education & Remarks dropdowns ONLY when adding a new family member inside an existing household
+    const eduSelAdd = document.getElementById('educationSelect');
+    const eduInpAdd = document.getElementById('educationInput');
+    const remSelAdd = document.getElementById('remarksSelect');
+    const remInpAdd = document.getElementById('remarksInput');
+    if (eduSelAdd && eduInpAdd) {
+      eduSelAdd.value = '';
+      eduSelAdd.classList.remove('hidden');
+      eduInpAdd.value = '';
+      eduInpAdd.classList.add('hidden');
+    }
+    if (remSelAdd && remInpAdd) {
+      remSelAdd.value = '';
+      remSelAdd.classList.remove('hidden');
+      remInpAdd.value = '';
+      remInpAdd.classList.add('hidden');
+    }
+    // Offer quick "Same as Head of Family" selection for Ration Card, Job Card & Mobile
+    const famHead = state.members.find((m) => m.familyId === prefillFamilyId && m.relation === 'Head')
+      || state.members.find((m) => m.familyId === prefillFamilyId);
+    if (famHead) {
+      [
+        { id: 'riceCardInput', val: famHead.riceCard, label: 'Ration Card' },
+        { id: 'jobCardInput', val: famHead.jobCard, label: 'Job Card' },
+        { id: 'mobileInput', val: famHead.mobile, label: 'Mobile' }
+      ].forEach(({ id, val, label }) => {
+        const inp = document.getElementById(id);
+        if (!inp || !val) return;
+        const selId = `${id}_headSel`;
+        let sel = document.getElementById(selId);
+        if (!sel) {
+          sel = document.createElement('select');
+          sel.id = selId;
+          sel.className = 'form-select';
+          sel.style.marginBottom = '0.3rem';
+          inp.parentNode.insertBefore(sel, inp);
+          sel.addEventListener('change', () => {
+            if (sel.value === '__OTHER__') {
+              inp.value = '';
+              inp.focus();
+            } else if (sel.value) {
+              inp.value = sel.value;
+            }
+          });
+        }
+        sel.innerHTML = `<option value="">Select ${label}</option><option value="${val}">Same as Head: ${val}</option><option value="__OTHER__">Any Other (Enter Manually)</option>`;
+        sel.classList.remove('hidden');
+      });
+    }
   } else if (mode === 'edit' && memberToEdit) {
     if (addFamBtn) {
       addFamBtn.classList.remove('hidden');
@@ -2698,6 +2980,24 @@ async function _saveMemberInner(e) {
   let villageId, familyId;
   const addFamBtn = document.getElementById('modalAddFamMemberBtn');
   if (addFamBtn) addFamBtn.classList.add('hidden');
+
+  // Always show Education & Remarks dropdowns in new_family, add_member & edit modes
+  const eduSelReset = document.getElementById('educationSelect');
+  const eduInpReset = document.getElementById('educationInput');
+  const remSelReset = document.getElementById('remarksSelect');
+  const remInpReset = document.getElementById('remarksInput');
+  if (eduSelReset && eduInpReset) {
+    eduSelReset.classList.remove('hidden');
+    eduInpReset.classList.add('hidden');
+  }
+  if (remSelReset && remInpReset) {
+    remSelReset.classList.remove('hidden');
+    remInpReset.classList.add('hidden');
+  }
+  ['riceCardInput_headSel', 'jobCardInput_headSel', 'mobileInput_headSel'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
 
   if (mode === 'new_family') {
     villageId = document.getElementById('modalVillageSelect').value || (state.villageOperator ? state.villageOperator.villageId : '');

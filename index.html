@@ -39,10 +39,10 @@
           style="text-align: center; padding: 1.25rem; border-radius: 14px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.35); display: flex; flex-direction: column; justify-content: center; gap: 0.65rem;">
           <div style="font-size: 2rem;">👥</div>
           <h2 style="color: var(--accent-blue); font-size: 1.15rem;">Village Operators</h2>
-          <p class="text-sm text-muted" style="margin-bottom: 0.25rem;">Login or Register Operator</p>
+          <p class="text-sm text-muted" style="margin-bottom: 0.25rem;">Operator Login</p>
           <button type="button" id="openVillageOpLoginBtn" class="btn btn-primary"
             style="width: 100%; box-shadow: 0 2px 8px rgba(59,130,246,0.3);">👤 Village Operator Login</button>
-          <button type="button" id="openAddVillageOpBtn" class="btn btn-secondary"
+          <button type="button" id="openAddVillageOpBtn" class="btn btn-secondary hidden"
             style="width: 100%; box-shadow: 0 2px 8px rgba(139,92,246,0.3);">➕ Add Village Operator</button>
         </div>
       </div>
@@ -59,10 +59,6 @@
       </div>
       <div class="modal-body">
         <form id="villageOpLoginForm">
-          <div class="form-group">
-            <label>Select Village *</label>
-            <select id="voLoginVillageSelect" class="form-select" required></select>
-          </div>
           <div class="form-group">
             <label>Village Operator ID *</label>
             <input type="text" id="voLoginIdInput" class="form-input" required placeholder="e.g., VO-VLG01" />
@@ -81,17 +77,19 @@
 
         <form id="villageOpCreateForm" class="hidden">
           <div class="form-group">
-            <label>Main Operator PIN *</label>
+            <label>Admin PIN *</label>
             <input type="password" id="voMainPinInput" class="form-input" maxlength="4" required
-              placeholder="Enter Main PIN" />
+              placeholder="Enter Admin PIN to reveal villages" />
           </div>
-          <div class="form-group">
-            <label>Select Village *</label>
-            <select id="voVillageSelect" class="form-select" required></select>
-          </div>
-          <div class="form-group">
-            <label>Auto Village Operator ID *</label>
-            <input type="text" id="voCreateIdInput" class="form-input" required readonly />
+          <div id="voCreateVillageFields" class="hidden">
+            <div class="form-group">
+              <label>Select Village *</label>
+              <select id="voVillageSelect" class="form-select" required></select>
+            </div>
+            <div class="form-group">
+              <label>Auto Village Operator ID *</label>
+              <input type="text" id="voCreateIdInput" class="form-input" required readonly />
+            </div>
           </div>
           <div class="form-group">
             <label>Set Password *</label>
@@ -145,6 +143,9 @@
       </button>
 
       <!-- Village Operators Management (Main Admin Only) -->
+      <button id="adminTopAddOpBtn" class="btn btn-primary btn-sm admin-only hidden" title="Add Village Operator">
+        ➕ Add Village Operator
+      </button>
       <button id="manageOpsBtn" class="btn btn-outline btn-sm admin-only hidden" title="Village Operators">
         👥 Operators
       </button>
@@ -597,11 +598,33 @@
         <div class="form-grid-2">
           <div class="form-group">
             <label data-i18n="education">Education Details</label>
-            <input type="text" id="educationInput" class="form-input" placeholder="e.g., 10th, B.Tech, Illiterate" />
+            <select id="educationSelect" class="form-select">
+              <option value="">Select Education</option>
+              <option value="Illiterate">Illiterate</option>
+              <option value="Primary (1st–5th)">Primary (1st–5th)</option>
+              <option value="Upper Primary (6th–7th)">Upper Primary (6th–7th)</option>
+              <option value="High School (8th–9th)">High School (8th–9th)</option>
+              <option value="SSC / 10th">SSC / 10th</option>
+              <option value="Intermediate / 12th">Intermediate / 12th</option>
+              <option value="ITI / Vocational">ITI / Vocational</option>
+              <option value="Diploma / Polytechnic">Diploma / Polytechnic</option>
+              <option value="Undergraduate (B.A / B.Com / B.Sc)">Undergraduate (B.A / B.Com / B.Sc)</option>
+              <option value="B.Tech / B.E">B.Tech / B.E</option>
+              <option value="Postgraduate (M.A / M.Com / M.Sc / M.Tech / MBA)">Postgraduate (M.A / M.Com / M.Sc / M.Tech / MBA)</option>
+              <option value="Ph.D / Doctorate">Ph.D / Doctorate</option>
+              <option value="Any Other">Any Other</option>
+            </select>
+            <input type="text" id="educationInput" class="form-input hidden" placeholder="Enter custom education..." />
           </div>
           <div class="form-group">
             <label data-i18n="remarks">Remarks</label>
-            <input type="text" id="remarksInput" class="form-input" placeholder="Optional notes" />
+            <select id="remarksSelect" class="form-select">
+              <option value="">Select Remarks</option>
+              <option value="Alive">Alive</option>
+              <option value="Dead">Dead</option>
+              <option value="Any Other">Any Other</option>
+            </select>
+            <input type="text" id="remarksInput" class="form-input hidden" placeholder="Enter custom remarks..." />
           </div>
         </div>
 
@@ -942,8 +965,9 @@
   <!-- Scripts -->
   <script src="js/i18n.js"></script>
   <script src="js/db.js?v=12"></script>
+  <script src="js/security.js?v=1"></script>
   <script src="js/ap_data.js"></script>
-  <script src="js/app.js?v=17"></script>
+  <script src="js/app.js?v=18"></script>
 </body>
 
 </html>

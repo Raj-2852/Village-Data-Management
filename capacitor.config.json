@@ -1,0 +1,11 @@
+{
+  "appId": "com.the461culture.villagedatamanagement",
+  "appName": "Village Data Management",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
