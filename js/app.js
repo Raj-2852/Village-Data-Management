@@ -368,7 +368,63 @@ if (typeof window !== 'undefined') {
       // Also sync whenever opening Edit Member modal
       const origOpen = window.openEditMember;
       if (typeof origOpen === 'function') {
-        window.openEditMember = function (id) {
+        window._hideHeadDropdowns = function () {
+  ['riceCardInput', 'jobCardInput', 'mobileInput'].forEach((id) => {
+    const sel = document.getElementById(`${id}_headSel`);
+    if (sel) sel.classList.add('hidden');
+    const inp = document.getElementById(id);
+    if (inp) {
+      inp.disabled = false;
+      inp.classList.remove('hidden');
+    }
+  });
+};
+
+window._applyMemberHeadDropdowns = function (familyId) {
+  window._hideHeadDropdowns();
+  if (!familyId) return;
+  const head = state.members.find((m) => m.familyId === familyId && m.relation === 'Head');
+  if (!head) return;
+  [
+    { id: 'riceCardInput', val: (head.riceCard || '').trim(), label: 'Ration Card' },
+    { id: 'jobCardInput', val: (head.jobCard || '').trim(), label: 'Job Card' },
+    { id: 'mobileInput', val: (head.mobile || '').trim(), label: 'Mobile' }
+  ].forEach(({ id, val, label }) => {
+    const inp = document.getElementById(id);
+    if (!inp || !val) return;
+    const selId = `${id}_headSel`;
+    let sel = document.getElementById(selId);
+    if (!sel) {
+      sel = document.createElement('select');
+      sel.id = selId;
+      sel.className = 'form-select';
+      sel.style.marginBottom = '0.3rem';
+      inp.parentNode.insertBefore(sel, inp);
+      sel.addEventListener('change', () => {
+        if (sel.value === '__MANUAL__') {
+          inp.disabled = false;
+          inp.classList.remove('hidden');
+          inp.focus();
+        } else {
+          inp.value = sel.value;
+          inp.classList.add('hidden');
+        }
+      });
+    }
+    sel.innerHTML = `<option value="${val}">Same as Head of the Family (${val})</option><option value="__MANUAL__">Enter Manually</option>`;
+    if (!inp.value || inp.value.trim() === val) {
+      sel.value = val;
+      inp.value = val;
+      inp.classList.add('hidden');
+    } else {
+      sel.value = '__MANUAL__';
+      inp.classList.remove('hidden');
+    }
+    sel.classList.remove('hidden');
+  });
+};
+
+window.openEditMember = function (id) {
           origOpen(id);
           setTimeout(syncFromNative, 0);
         };
@@ -2796,7 +2852,12 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
       const headName = head ? (state.lang === 'te' ? (head.nameTe || head.nameEn) : head.nameEn) : '';
       fSearch.value = headName ? `${prefillFamilyId} — ${headName}` : prefillFamilyId;
     }
+    // Ensure Head/New Family always uses normal manual input fields (no dropdowns)
+    if (typeof window._hideHeadDropdowns === 'function') window._hideHeadDropdowns();
     document.getElementById('relationInput').value = 'Wife';
+    if (typeof window._applyMemberHeadDropdowns === 'function') {
+      window._applyMemberHeadDropdowns(prefillFamilyId);
+    }
     // Show Education & Remarks dropdowns ONLY when adding a new family member inside an existing household
     const eduSelAdd = document.getElementById('educationSelect');
     const eduInpAdd = document.getElementById('educationInput');
@@ -2886,6 +2947,11 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
     document.getElementById('mobileInput').value = memberToEdit.mobile || '';
     document.getElementById('educationInput').value = memberToEdit.education || '';
     document.getElementById('remarksInput').value = memberToEdit.remarks || '';
+    if (memberToEdit.relation !== 'Head' && typeof window._applyMemberHeadDropdowns === 'function') {
+      window._applyMemberHeadDropdowns(memberToEdit.familyId);
+    } else if (typeof window._hideHeadDropdowns === 'function') {
+      window._hideHeadDropdowns();
+    }
   }
 
   // Render Dynamic Custom Fields
@@ -2903,6 +2969,62 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
 
   openModal('memberModal');
 }
+
+window._hideHeadDropdowns = function () {
+  ['riceCardInput', 'jobCardInput', 'mobileInput'].forEach((id) => {
+    const sel = document.getElementById(`${id}_headSel`);
+    if (sel) sel.classList.add('hidden');
+    const inp = document.getElementById(id);
+    if (inp) {
+      inp.disabled = false;
+      inp.classList.remove('hidden');
+    }
+  });
+};
+
+window._applyMemberHeadDropdowns = function (familyId) {
+  window._hideHeadDropdowns();
+  if (!familyId) return;
+  const head = state.members.find((m) => m.familyId === familyId && m.relation === 'Head');
+  if (!head) return;
+  [
+    { id: 'riceCardInput', val: (head.riceCard || '').trim(), label: 'Ration Card' },
+    { id: 'jobCardInput', val: (head.jobCard || '').trim(), label: 'Job Card' },
+    { id: 'mobileInput', val: (head.mobile || '').trim(), label: 'Mobile' }
+  ].forEach(({ id, val, label }) => {
+    const inp = document.getElementById(id);
+    if (!inp || !val) return;
+    const selId = `${id}_headSel`;
+    let sel = document.getElementById(selId);
+    if (!sel) {
+      sel = document.createElement('select');
+      sel.id = selId;
+      sel.className = 'form-select';
+      sel.style.marginBottom = '0.3rem';
+      inp.parentNode.insertBefore(sel, inp);
+      sel.addEventListener('change', () => {
+        if (sel.value === '__MANUAL__') {
+          inp.disabled = false;
+          inp.classList.remove('hidden');
+          inp.focus();
+        } else {
+          inp.value = sel.value;
+          inp.classList.add('hidden');
+        }
+      });
+    }
+    sel.innerHTML = `<option value="${val}">Same as Head of the Family (${val})</option><option value="__MANUAL__">Enter Manually</option>`;
+    if (!inp.value || inp.value.trim() === val) {
+      sel.value = val;
+      inp.value = val;
+      inp.classList.add('hidden');
+    } else {
+      sel.value = '__MANUAL__';
+      inp.classList.remove('hidden');
+    }
+    sel.classList.remove('hidden');
+  });
+};
 
 window.openEditMember = function (id) {
   const member = state.members.find((m) => m.id === id);
@@ -2974,7 +3096,7 @@ async function _saveMemberInner(e) {
     if (aadhaarEl) aadhaarEl.focus();
     return;
   }
-  const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId);
+  const dupRice = riceCard && state.members.some((m) => m.riceCard === riceCard && m.id !== editId && m.familyId !== familyId);
   if (dupRice) showToast('Warning: Duplicate Rice Card Number detected!', 'warning');
 
   let villageId, familyId;
