@@ -2890,7 +2890,7 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
 window._hideHeadDropdowns = function () {
   ['riceCardInput', 'jobCardInput', 'mobileInput', 'casteInput'].forEach((id) => {
     const sel = document.getElementById(`${id}_headSel`);
-    if (sel) sel.classList.add('hidden');
+    if (sel) sel.remove();
     const inp = document.getElementById(id);
     if (inp) {
       inp.disabled = false;
