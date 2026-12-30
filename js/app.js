@@ -368,68 +368,7 @@ if (typeof window !== 'undefined') {
       // Also sync whenever opening Edit Member modal
       const origOpen = window.openEditMember;
       if (typeof origOpen === 'function') {
-        window._hideHeadDropdowns = function () {
-  ['riceCardInput', 'jobCardInput', 'mobileInput'].forEach((id) => {
-    const sel = document.getElementById(`${id}_headSel`);
-    if (sel) sel.classList.add('hidden');
-    const inp = document.getElementById(id);
-    if (inp) {
-      inp.disabled = false;
-      inp.classList.remove('hidden');
-      inp.style.display = '';
-    }
-  });
-};
-
-window._applyMemberHeadDropdowns = function (familyId) {
-  window._hideHeadDropdowns();
-  if (!familyId) return;
-  const head = state.members.find((m) => m.familyId === familyId && m.relation === 'Head');
-  if (!head) return;
-  [
-    { id: 'riceCardInput', val: (head.riceCard || '').trim(), label: 'Ration Card' },
-    { id: 'jobCardInput', val: (head.jobCard || '').trim(), label: 'Job Card' },
-    { id: 'mobileInput', val: (head.mobile || '').trim(), label: 'Mobile' }
-  ].forEach(({ id, val, label }) => {
-    const inp = document.getElementById(id);
-    if (!inp || !val) return;
-    const selId = `${id}_headSel`;
-    let sel = document.getElementById(selId);
-    if (!sel) {
-      sel = document.createElement('select');
-      sel.id = selId;
-      sel.className = 'form-select';
-      sel.style.marginBottom = '0.3rem';
-      inp.parentNode.insertBefore(sel, inp);
-      sel.addEventListener('change', () => {
-        if (sel.value === '__MANUAL__') {
-          inp.disabled = false;
-          inp.readOnly = false;
-          inp.classList.remove('hidden');
-          inp.style.display = 'block';
-          inp.value = '';
-          inp.focus();
-        } else {
-          inp.value = sel.value;
-          inp.classList.add('hidden');
-          inp.style.display = 'none';
-        }
-      });
-    }
-    sel.innerHTML = `<option value="${val}">Same as Head of the Family (${val})</option><option value="__MANUAL__">Enter Manually</option>`;
-    if (!inp.value || inp.value.trim() === val) {
-      sel.value = val;
-      inp.value = val;
-      inp.classList.add('hidden');
-    } else {
-      sel.value = '__MANUAL__';
-      inp.classList.remove('hidden');
-    }
-    sel.classList.remove('hidden');
-  });
-};
-
-window.openEditMember = function (id) {
+        window.openEditMember = function (id) {
           origOpen(id);
           setTimeout(syncFromNative, 0);
         };
