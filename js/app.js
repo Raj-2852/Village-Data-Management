@@ -2823,38 +2823,6 @@ function openMemberModal(mode, memberToEdit = null, prefillFamilyId = null) {
       remInpAdd.value = '';
       remInpAdd.classList.add('hidden');
     }
-    // Offer quick "Same as Head of Family" selection for Ration Card, Job Card & Mobile
-    const famHead = state.members.find((m) => m.familyId === prefillFamilyId && m.relation === 'Head')
-      || state.members.find((m) => m.familyId === prefillFamilyId);
-    if (famHead) {
-      [
-        { id: 'riceCardInput', val: famHead.riceCard, label: 'Ration Card' },
-        { id: 'jobCardInput', val: famHead.jobCard, label: 'Job Card' },
-        { id: 'mobileInput', val: famHead.mobile, label: 'Mobile' }
-      ].forEach(({ id, val, label }) => {
-        const inp = document.getElementById(id);
-        if (!inp || !val) return;
-        const selId = `${id}_headSel`;
-        let sel = document.getElementById(selId);
-        if (!sel) {
-          sel = document.createElement('select');
-          sel.id = selId;
-          sel.className = 'form-select';
-          sel.style.marginBottom = '0.3rem';
-          inp.parentNode.insertBefore(sel, inp);
-          sel.addEventListener('change', () => {
-            if (sel.value === '__OTHER__') {
-              inp.value = '';
-              inp.focus();
-            } else if (sel.value) {
-              inp.value = sel.value;
-            }
-          });
-        }
-        sel.innerHTML = `<option value="">Select ${label}</option><option value="${val}">Same as Head: ${val}</option><option value="__OTHER__">Any Other (Enter Manually)</option>`;
-        sel.classList.remove('hidden');
-      });
-    }
   } else if (mode === 'edit' && memberToEdit) {
     if (addFamBtn) {
       addFamBtn.classList.remove('hidden');
