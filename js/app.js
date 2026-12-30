@@ -384,12 +384,14 @@ if (typeof window !== 'undefined') {
       eduSelInit.addEventListener('change', () => {
         if (eduSelInit.value === 'Any Other') {
           eduInpInit.classList.remove('hidden');
+          eduInpInit.style.display = 'block';
           eduInpInit.value = '';
           eduInpInit.placeholder = 'Enter custom education...';
           eduInpInit.focus();
         } else {
           eduInpInit.value = eduSelInit.value;
           eduInpInit.classList.add('hidden');
+          eduInpInit.style.display = 'none';
         }
       });
     }
@@ -397,12 +399,14 @@ if (typeof window !== 'undefined') {
       remSelInit.addEventListener('change', () => {
         if (remSelInit.value === 'Any Other') {
           remInpInit.classList.remove('hidden');
+          remInpInit.style.display = 'block';
           remInpInit.value = '';
           remInpInit.placeholder = 'Enter custom remarks...';
           remInpInit.focus();
         } else {
           remInpInit.value = remSelInit.value;
           remInpInit.classList.add('hidden');
+          remInpInit.style.display = 'none';
         }
       });
     }
