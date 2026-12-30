@@ -376,6 +376,7 @@ if (typeof window !== 'undefined') {
     if (inp) {
       inp.disabled = false;
       inp.classList.remove('hidden');
+      inp.style.display = '';
     }
   });
 };
@@ -403,11 +404,15 @@ window._applyMemberHeadDropdowns = function (familyId) {
       sel.addEventListener('change', () => {
         if (sel.value === '__MANUAL__') {
           inp.disabled = false;
+          inp.readOnly = false;
           inp.classList.remove('hidden');
+          inp.style.display = 'block';
+          inp.value = '';
           inp.focus();
         } else {
           inp.value = sel.value;
           inp.classList.add('hidden');
+          inp.style.display = 'none';
         }
       });
     }
@@ -2978,6 +2983,7 @@ window._hideHeadDropdowns = function () {
     if (inp) {
       inp.disabled = false;
       inp.classList.remove('hidden');
+      inp.style.display = '';
     }
   });
 };
@@ -3005,11 +3011,15 @@ window._applyMemberHeadDropdowns = function (familyId) {
       sel.addEventListener('change', () => {
         if (sel.value === '__MANUAL__') {
           inp.disabled = false;
+          inp.readOnly = false;
           inp.classList.remove('hidden');
+          inp.style.display = 'block';
+          inp.value = '';
           inp.focus();
         } else {
           inp.value = sel.value;
           inp.classList.add('hidden');
+          inp.style.display = 'none';
         }
       });
     }
