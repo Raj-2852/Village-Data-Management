@@ -2300,6 +2300,14 @@ function bindEvents() {
     document.getElementById('opLocLatInput').value = target.villageLat ?? '';
     document.getElementById('opLocLngInput').value = target.villageLng ?? '';
     document.getElementById('opLocRadInput').value = target.radiusMeters ?? 200;
+    const savedInfo = document.getElementById('opLocSavedInfo');
+    if (savedInfo) {
+      if (typeof target.villageLat === 'number' && typeof target.villageLng === 'number') {
+        savedInfo.textContent = `Saved: ${target.villageLat}, ${target.villageLng} • Radius: ${Number(target.radiusMeters) || 200}m`;
+      } else {
+        savedInfo.textContent = 'No coordinates saved yet.';
+      }
+    }
     openModal('opLocationModal');
   };
 
