@@ -170,15 +170,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       showToast('Already this village has User!!', 'error');
       return;
     }
+    const latVal = parseFloat(document.getElementById('voCreateLatInput')?.value);
+    const lngVal = parseFloat(document.getElementById('voCreateLngInput')?.value);
+    const hasLoc = !Number.isNaN(latVal) && !Number.isNaN(lngVal);
     const passwordHash = window.vdSecurity && window.vdSecurity.hashPassword
       ? await window.vdSecurity.hashPassword(password)
       : null;
-    ops.push(passwordHash
+    const newOp = passwordHash
       ? { id: opId, passwordHash, villageId, canEditFamily: false, paused: false }
-      : { id: opId, password, villageId, canEditFamily: false, paused: false });
+      : { id: opId, password, villageId, canEditFamily: false, paused: false };
+    if (hasLoc) {
+      newOp.villageLat = latVal;
+      newOp.villageLng = lngVal;
+      newOp.radiusMeters = 200;
+    }
+    ops.push(newOp);
     await dbHelper.setSetting('villageOperators', ops);
     closeModal('villageOpModal');
-    showToast('User Created Successfully!');
+    const vObj = state.villages.find((v) => v.id === villageId);
+    const locMsg = hasLoc ? ` (${latVal.toFixed(4)}, ${lngVal.toFixed(4)})` : '';
+    showToast(`Operator ${opId} added for ${vObj ? vObj.name : villageId}${locMsg}!`, 'success');
   });
 
   document.getElementById('villageOpLoginForm').addEventListener('submit', async (e) => {
@@ -2366,9 +2377,14 @@ function bindEvents() {
     const ops = await dbHelper.getSetting('villageOperators', []);
     const target = ops.find((o) => o.id === opId);
     if (target) {
-      target.password = newPass.trim();
+      if (window.vdSecurity && window.vdSecurity.hashPassword) {
+        target.passwordHash = await window.vdSecurity.hashPassword(newPass.trim());
+        delete target.password;
+      } else {
+        target.password = newPass.trim();
+      }
       await dbHelper.setSetting('villageOperators', ops);
-      showToast(`Password updated for ${opId}`);
+      showToast(`Password updated for ${opId}`, 'success');
     }
   };
 
