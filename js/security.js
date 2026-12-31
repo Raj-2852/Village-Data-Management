@@ -42,14 +42,37 @@
         reject(new Error('Location services are not supported on this device.'));
         return;
       }
+      if (typeof window !== 'undefined' && window.isSecureContext === false) {
+        reject(new Error('Location requires a secure HTTPS connection.'));
+        return;
+      }
+      const onSuccess = (pos) => resolve({
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        timestamp: Date.now()
+      });
+      const formatErr = (err) => {
+        if (!err) return 'Location permission is required to log in.';
+        if (err.code === 1) return 'Location permission denied. Please allow Location access in your browser/site settings and try again.';
+        if (err.code === 2) return 'Location unavailable. Please turn on device GPS/Location and try again.';
+        if (err.code === 3) return 'Location request timed out. Please try again.';
+        return 'Location permission is required to log in.';
+      };
       navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          timestamp: Date.now()
-        }),
-        () => reject(new Error('Location permission is required to log in.')),
+        onSuccess,
+        (err) => {
+          // On Android & Safari, high-accuracy GPS can fail indoors or time out — retry with standard accuracy
+          if (err && (err.code === 2 || err.code === 3)) {
+            navigator.geolocation.getCurrentPosition(
+              onSuccess,
+              (retryErr) => reject(new Error(formatErr(retryErr))),
+              { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
+            );
+          } else {
+            reject(new Error(formatErr(err)));
+          }
+        },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
       );
     });
