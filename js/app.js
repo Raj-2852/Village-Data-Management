@@ -170,7 +170,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       showToast('Already this village has User!!', 'error');
       return;
     }
-    ops.push({ id: opId, password, villageId, canEditFamily: false, paused: false });
+    const passwordHash = window.vdSecurity && window.vdSecurity.hashPassword
+      ? await window.vdSecurity.hashPassword(password)
+      : null;
+    ops.push(passwordHash
+      ? { id: opId, passwordHash, villageId, canEditFamily: false, paused: false }
+      : { id: opId, password, villageId, canEditFamily: false, paused: false });
     await dbHelper.setSetting('villageOperators', ops);
     closeModal('villageOpModal');
     showToast('User Created Successfully!');
@@ -203,7 +208,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         showToast('Your account is locked. Please contact the administrator.', 'error');
         return;
       }
-      if (opExists.password !== pass) {
+      const passOk = window.vdSecurity && window.vdSecurity.verifyPassword
+        ? await window.vdSecurity.verifyPassword(pass, opExists)
+        : (opExists.password === pass);
+      if (!passOk) {
         opExists.failedAttempts = (Number(opExists.failedAttempts) || 0) + 1;
         if (opExists.failedAttempts >= 5) {
           opExists.locked = true;

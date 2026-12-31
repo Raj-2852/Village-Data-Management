@@ -108,6 +108,30 @@
     fetchPublicIp,
     appendSecurityLog,
 
+    async hashPassword(plain) {
+      const enc = new TextEncoder();
+      const saltArr = new Uint8Array(16);
+      crypto.getRandomValues(saltArr);
+      const saltHex = [...saltArr].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const buf = await crypto.subtle.digest('SHA-256', enc.encode(`${saltHex}:${String(plain || '')}`));
+      const hashHex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      return `sha256$${saltHex}$${hashHex}`;
+    },
+
+    async verifyPassword(plain, op) {
+      if (!op) return false;
+      if (op.passwordHash && String(op.passwordHash).startsWith('sha256$')) {
+        const [, saltHex, expectedHex] = String(op.passwordHash).split('$');
+        if (!saltHex || !expectedHex) return false;
+        const enc = new TextEncoder();
+        const buf = await crypto.subtle.digest('SHA-256', enc.encode(`${saltHex}:${String(plain || '')}`));
+        const actualHex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+        return actualHex === expectedHex;
+      }
+      // Backward compatibility for legacy existing accounts (never breaks or locks them out)
+      return op.password === String(plain || '');
+    },
+
     async isAdminLocked() {
       return Boolean(await dbHelper.getSetting('adminLocked', false));
     },
