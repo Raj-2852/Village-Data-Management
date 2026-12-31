@@ -2295,26 +2295,35 @@ function bindEvents() {
     const ops = await dbHelper.getSetting('villageOperators', []);
     const target = ops.find((o) => o.id === opId);
     if (!target) return;
-    const latStr = prompt(`Village Latitude for ${opId}:`, target.villageLat ?? '');
-    if (latStr === null) return;
-    const lngStr = prompt(`Village Longitude for ${opId}:`, target.villageLng ?? '');
-    if (lngStr === null) return;
-    const radStr = prompt(`Allowed Radius in metres (default 200):`, target.radiusMeters ?? 200);
-    if (radStr === null) return;
-    const lat = parseFloat(latStr);
-    const lng = parseFloat(lngStr);
-    const rad = Math.max(10, parseInt(radStr, 10) || 200);
+    document.getElementById('opLocIdInput').value = opId;
+    document.getElementById('opLocTitle').textContent = opId;
+    document.getElementById('opLocLatInput').value = target.villageLat ?? '';
+    document.getElementById('opLocLngInput').value = target.villageLng ?? '';
+    document.getElementById('opLocRadInput').value = target.radiusMeters ?? 200;
+    openModal('opLocationModal');
+  };
+
+  document.getElementById('opLocationForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const opId = document.getElementById('opLocIdInput').value;
+    const lat = parseFloat(document.getElementById('opLocLatInput').value);
+    const lng = parseFloat(document.getElementById('opLocLngInput').value);
+    const rad = Math.max(10, parseInt(document.getElementById('opLocRadInput').value, 10) || 200);
     if (Number.isNaN(lat) || Number.isNaN(lng)) {
       showToast('Invalid latitude or longitude', 'error');
       return;
     }
+    const ops = await dbHelper.getSetting('villageOperators', []);
+    const target = ops.find((o) => o.id === opId);
+    if (!target) return;
     target.villageLat = lat;
     target.villageLng = lng;
     target.radiusMeters = rad;
     await dbHelper.setSetting('villageOperators', ops);
+    closeModal('opLocationModal');
     renderVillageOpsManager();
-    showToast(`Location (${lat.toFixed(4)}, ${lng.toFixed(4)}, ${rad}m) saved for ${opId}`);
-  };
+    showToast(`Location (${lat.toFixed(4)}, ${lng.toFixed(4)}, ${rad}m) updated for ${opId}`, 'success');
+  });
 
   window.grantVillageOpTempLocation = async (opId) => {
     if (window.vdSecurity && await window.vdSecurity.grantTempLocationBypass(opId, 24)) {
@@ -2367,10 +2376,23 @@ function bindEvents() {
   };
 
   window.resetVillageOpPass = async (opId) => {
-    const newPass = prompt(`Enter new password for Village Operator "${opId}" (min 4 chars):`);
-    if (!newPass || newPass.trim().length < 4) return;
-    const confirmNew = prompt(`Confirm new password for "${opId}":`);
-    if (newPass.trim() !== (confirmNew || '').trim()) {
+    document.getElementById('opResetIdInput').value = opId;
+    document.getElementById('opResetTitle').textContent = opId;
+    document.getElementById('opResetNewPass').value = '';
+    document.getElementById('opResetConfirmPass').value = '';
+    openModal('opResetPassModal');
+  };
+
+  document.getElementById('opResetPassForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const opId = document.getElementById('opResetIdInput').value;
+    const newPass = document.getElementById('opResetNewPass').value.trim();
+    const confirmNew = document.getElementById('opResetConfirmPass').value.trim();
+    if (newPass.length < 4) {
+      showToast('Password / PIN must be at least 4 characters', 'error');
+      return;
+    }
+    if (newPass !== confirmNew) {
       showToast('Passwords do not match!', 'error');
       return;
     }
@@ -2378,15 +2400,16 @@ function bindEvents() {
     const target = ops.find((o) => o.id === opId);
     if (target) {
       if (window.vdSecurity && window.vdSecurity.hashPassword) {
-        target.passwordHash = await window.vdSecurity.hashPassword(newPass.trim());
+        target.passwordHash = await window.vdSecurity.hashPassword(newPass);
         delete target.password;
       } else {
-        target.password = newPass.trim();
+        target.password = newPass;
       }
       await dbHelper.setSetting('villageOperators', ops);
+      closeModal('opResetPassModal');
       showToast(`Password updated for ${opId}`, 'success');
     }
-  };
+  });
 
   document.getElementById('settingsBtn').addEventListener('click', () => {
     renderVillageOpsManager();

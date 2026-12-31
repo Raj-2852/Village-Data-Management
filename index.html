@@ -960,6 +960,66 @@
     </div>
   </div>
 
+  <!-- Operator Location View / Update Modal -->
+  <div id="opLocationModal" class="modal hidden" style="z-index: 10020;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2>📍 Operator Location</h2>
+        <button class="modal-close" data-close="opLocationModal">✕</button>
+      </div>
+      <form id="opLocationForm" class="modal-body">
+        <input type="hidden" id="opLocIdInput" />
+        <p class="text-sm text-muted" style="margin-bottom:0.75rem;">Operator: <strong id="opLocTitle">-</strong></p>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>Latitude *</label>
+            <input type="number" step="any" id="opLocLatInput" class="form-input" placeholder="e.g., 18.2345" required />
+          </div>
+          <div class="form-group">
+            <label>Longitude *</label>
+            <input type="number" step="any" id="opLocLngInput" class="form-input" placeholder="e.g., 82.8765" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Allowed Radius (metres) *</label>
+          <input type="number" min="10" id="opLocRadInput" class="form-input" value="200" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="opLocationModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Location</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Operator Reset Password / PIN Modal -->
+  <div id="opResetPassModal" class="modal hidden" style="z-index: 10020;">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h2>🔑 Reset Operator Password / PIN</h2>
+        <button class="modal-close" data-close="opResetPassModal">✕</button>
+      </div>
+      <form id="opResetPassForm" class="modal-body">
+        <input type="hidden" id="opResetIdInput" />
+        <p class="text-sm text-muted" style="margin-bottom:0.75rem;">Operator: <strong id="opResetTitle">-</strong></p>
+        <div class="form-group">
+          <label>New Password / PIN *</label>
+          <input type="password" id="opResetNewPass" class="form-input" minlength="4" placeholder="Min 4 chars" required />
+        </div>
+        <div class="form-group">
+          <label>Confirm New Password / PIN *</label>
+          <input type="password" id="opResetConfirmPass" class="form-input" minlength="4" placeholder="Re-enter password/PIN" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="opResetPassModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Footer -->
   <footer class="app-footer no-print">
     &copy; Crafted by <span class="footer-brand">THE461CULTURE</span>. All rights reserved <span
@@ -977,7 +1037,7 @@
   <script src="js/db.js?v=12"></script>
   <script src="js/security.js?v=3"></script>
   <script src="js/ap_data.js"></script>
-  <script src="js/app.js?v=35"></script>
+  <script src="js/app.js?v=36"></script>
 </body>
 
 </html>
