@@ -370,6 +370,16 @@ if (typeof window !== 'undefined') {
       };
       const syncFromNative = () => {
         dobManual.value = toDisplay(dobNative.value);
+        const ageNow = calculateAge(dobNative.value);
+        const jcSel = document.getElementById('jobCardInput_headSel');
+        const jcInp = document.getElementById('jobCardInput');
+        if (jcSel && jcInp && ageNow !== '' && ageNow < 18 && jcSel.value !== '__MANUAL__') {
+          jcSel.value = '__MANUAL__';
+          jcInp.value = '';
+          jcInp.disabled = false;
+          jcInp.classList.remove('hidden');
+          jcInp.style.display = 'block';
+        }
       };
       dobNative.addEventListener('change', syncFromNative);
       dobManual.addEventListener('input', () => {
@@ -962,8 +972,8 @@ function updateAdminUI() {
     if (state.isAdmin) {
       el.classList.remove('hidden');
     } else if (state.villageOperator) {
-      // Village Operator can Add Families / Add Family Members / Sync / Refresh / Backup / Restore
-      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn' || el.id === 'topbarSyncBtn' || el.id === 'topbarRefreshBtn' || el.id === 'topbarBackupBtn' || el.id === 'topbarRestoreBtn';
+      // Village Operator can Add Families / Add Family Members / Sync / Refresh / Backup / Restore / Change Password
+      const allowed = el.id === 'addFamilyBtn' || el.id === 'familyDetailsAddMemberBtn' || el.id === 'topbarSyncBtn' || el.id === 'topbarRefreshBtn' || el.id === 'topbarBackupBtn' || el.id === 'topbarRestoreBtn' || el.id === 'opChangeOwnPassBtn';
       el.classList.toggle('hidden', !allowed);
     } else {
       el.classList.add('hidden');
@@ -2424,6 +2434,13 @@ function bindEvents() {
     openModal('settingsModal');
   });
 
+  document.getElementById('opChangeOwnPassBtn')?.addEventListener('click', () => {
+    if (!state.villageOperator) return;
+    if (typeof window.resetVillageOpPass === 'function') {
+      window.resetVillageOpPass(state.villageOperator.id);
+    }
+  });
+
   const topbarBackupBtn = document.getElementById('topbarBackupBtn');
   if (topbarBackupBtn) {
     topbarBackupBtn.addEventListener('click', () => {
@@ -3009,7 +3026,11 @@ window._applyMemberHeadDropdowns = function (familyId) {
       });
     }
     sel.innerHTML = `<option value="${val}">Same as Head of the Family (${val})</option><option value="__MANUAL__">Enter Manually</option>`;
-    if (!inp.value || inp.value.trim() === val) {
+    // Keep Job Card on "Enter Manually" when member is below 18 years old
+    const dobForAge = document.getElementById('dobInput')?.value || '';
+    const memberAge = calculateAge(dobForAge);
+    const isMinorJobCard = id === 'jobCardInput' && memberAge !== '' && memberAge < 18;
+    if (!isMinorJobCard && (!inp.value || inp.value.trim() === val)) {
       sel.value = val;
       inp.value = val;
       inp.classList.add('hidden');
